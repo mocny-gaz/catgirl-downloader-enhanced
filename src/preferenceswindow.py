@@ -1,5 +1,5 @@
 import os
-from gi.repository import Gtk, Gio, Adw
+from gi.repository import Gtk, Gio, GLib, Adw
 from .preferences import UserPreferences
 from .types import NSFWOption
 from .extras import NAME_MODES
@@ -60,7 +60,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
     def _add_extras(self):
         page = self.nsfw_dropdown.get_ancestor(Adw.PreferencesPage)
         view = Adw.PreferencesGroup(title="Viewing and saving")
-        for key, title in (("original_size", "Show images at original size"),
+        for key, title in (("enlarge_small", "Enlarge small images to fill the window"),
                            ("anti_repeat", "Avoid repeated images")):
             row = Adw.SwitchRow(title=title, active=bool(self.settings.get_preference(key)))
             row.connect("notify::active", self._on_switch, key)
@@ -84,7 +84,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
 
     def _on_switch(self, row, _, key):
         self.settings.set_preference(key, row.get_active())
-        if key == "original_size" and self.window is not None:
+        if key == "enlarge_small" and self.window is not None:
             self.window.apply_image_size()
 
     def update_download_path_row(self):
@@ -93,21 +93,20 @@ class PreferencesWindow(Adw.PreferencesWindow):
         self.download_path_button.set_label(os.path.basename(path) or path)
 
     def on_choose_download_path(self, button):
-        dialog = Gtk.FileChooserDialog(title="Select download folder", parent=self,
-                                       action=Gtk.FileChooserAction.SELECT_FOLDER)
-        dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
-        dialog.add_button('Select', Gtk.ResponseType.OK)
-        dialog.set_current_folder(Gio.File.new_for_path(self.settings.get_download_path()))
-        dialog.connect('response', self.on_download_path_response)
-        dialog.show()
+        dialog = Gtk.FileDialog(title="Select download folder", modal=True)
+        dialog.set_initial_folder(Gio.File.new_for_path(self.settings.get_download_path()))
+        dialog.select_folder(self, None, self.on_folder_chosen)
 
-    def on_download_path_response(self, dialog, response_id):
-        if response_id == Gtk.ResponseType.OK:
-            file = dialog.get_file()
-            if file is not None:
-                self.settings.set_preference("download_path", file.get_path())
-                self.update_download_path_row()
-        dialog.destroy()
+    def on_folder_chosen(self, dialog, result):
+        try:
+            folder = dialog.select_folder_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if folder.get_path():
+            self.settings.set_preference("download_path", folder.get_path())
+            self.update_download_path_row()
+        else:
+            self.add_toast(Adw.Toast.new("That folder is not on this computer"))
 
     def on_auto_save_toggle(self, switch, _):
         self.settings.set_preference("auto_save_enabled", bool(switch.get_active()))

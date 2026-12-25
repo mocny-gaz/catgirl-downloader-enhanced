@@ -43,6 +43,7 @@ class CatgirldownloaderApplication(Adw.Application):
         self.create_action('reload', self.on_reload, ['<primary>r'])
         self.create_action('bookmark', lambda *_: self.window.on_bookmark_clicked(), ['<primary>d'])
         self.create_action('bookmarks', lambda *_: open_bookmarks(self.window), ['<primary>b'])
+        self.create_action('source', lambda *_: self.window.edit_source(self.window.selected_id))
         self.create_action('update', lambda *_: open_update_dialog(self.window))
         self.version = '1.0.0'
 

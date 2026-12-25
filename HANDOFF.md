@@ -8,7 +8,7 @@ Enhanced Nyarch Catgirl Downloader for a user on the newest Nyarch (pacman packa
 - Simple language, short sentences, no em dashes.
 - Publishing auth: gh session, then GH_TOKEN, then GITHUB_TOKEN. Never hardcode keys.
 - The Danbooru API key is not in this repo. Put it only in a private handoff file outside the repo, and only when the user says they move to another chat.
-- The user creates the GitHub repository after this zip and will tell its name.
+- The user creates the GitHub repository once a version is acceptable. First time using GitHub from Linux, give exact commands (README, First time on GitHub).
 - Updates come from GitHub Releases. No signatures required.
 
 ## State
@@ -17,6 +17,8 @@ Done: tag editor, autocomplete, corrections, client filtering past the 2 tag lim
 Verified on Ubuntu 24.04 (GTK 4.14, libadwaita 1.5, Python 3.12, Xvfb) against a local fake server: build, user install, tag flow, save, bookmark, Gelbooru fetch, preferences, update dialog, unit tests.
 
 Not verified: live Danbooru, Gelbooru and GitHub APIs; a real Nyarch desktop; `install.sh` with pacman; `publish` uploading; drag and drop by hand.
+
+- Round 2 (patches/0002): original layout, source chooser with add and edit (`presets.py`, `presetwindow.py`, `custom.py`), Gtk.FileDialog folder picker, fit to window with trilinear downscaling (`imageview.py`; the user wants full images fitted, never scrolling), Tags button next to the menu. Not verified: 125% or 150% scale, tag search on nekos.moe and the waifu proxy (`IncludedTags`).
 
 ## Map
 - `src/tags.py` parsing, query plan, filters. `src/danbooru_api.py` API and corrections.

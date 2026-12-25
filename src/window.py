@@ -20,7 +20,7 @@
 import os
 import threading
 import requests
-from gi.repository import Gtk, Adw, GdkPixbuf, GLib, Gio, GObject
+from gi.repository import Gtk, Adw, Gdk, GdkPixbuf, GLib, Gio, GObject
 
 from .catgirl import CatgirlDownloaderAPI
 from .waifu import WaifuDownloaderAPI
@@ -30,6 +30,10 @@ from .preferences import UserPreferences
 from .bookmarks import Bookmarks
 from .gelbooru import GelbooruDownloaderAPI
 from . import extras
+from .presets import BOORUS, Presets
+from .presetwindow import open_preset_editor
+from .custom import CustomDownloaderAPI
+from .imageview import SharpPaintable
 from .tageditor import TagEditor
 from . import tags as taglib
 
@@ -74,13 +78,20 @@ def load_image_with_callback(url, callback, error_callback=None, headers=None):
 class SourceItem(GObject.Object):
     __gtype_name__ = 'SourceItem'
 
-    def __init__(self, id, name, description, api, icon=None):
+    def __init__(self, id, name, description, api, icon=None, kind=""):
         super().__init__()
         self.id = id
         self.name = name
         self.description = description
         self.api = api
         self.icon = icon
+        self.kind = kind
+
+SOURCE_TYPES = {
+    "catgirl": CatgirlDownloaderAPI, "waifu": WaifuDownloaderAPI, "kitsune": KitsuneDownloaderAPI,
+    "danbooru": DanbooruDownloaderAPI, "gelbooru": GelbooruDownloaderAPI, "url": CustomDownloaderAPI,
+}
+
 
 @Gtk.Template(resource_path='/moe/nyarchlinux/catgirldownloader/../data/ui/window.ui')
 class CatgirldownloaderWindow(Adw.ApplicationWindow):
@@ -94,69 +105,22 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
     source_selector = Gtk.Template.Child("source_selector")
     toast_overlay = Gtk.Template.Child("toast_overlay")
     bookmark_button = Gtk.Template.Child("bookmark_button")
+    menu_button = Gtk.Template.Child("menu_button")
     tags_button = Gtk.Template.Child("tags_button")
-    tag_revealer = Gtk.Template.Child("tag_revealer")
-    stats_button = Gtk.Template.Child("stats_button")
-    stats_label = Gtk.Template.Child("stats_label")
-
-    AVAILABLE_SOURCES = {
-        "catgirl": {
-            "name": "Catgirl",
-            "description": "Generate images from nekos.moe.",
-            "class": CatgirlDownloaderAPI,
-            "icon": "moe.nyarchlinux.catgirldownloader"
-        },
-        "waifu": {
-            "name": "Waifu",
-            "description": "Generate images from waifu.im.",
-            "class": WaifuDownloaderAPI,
-            "icon": "moe.nyarchlinux.waifudownloader"
-        },
-        "danbooru": {
-            "name": "Danbooru",
-            "description": "Generate images from danbooru.donmai.us with custom tags.",
-            "class": DanbooruDownloaderAPI,
-            "icon": "danbooru"
-        },
-        "gelbooru": {
-            "name": "Gelbooru",
-            "description": "Generate images from gelbooru.com with custom tags.",
-            "class": GelbooruDownloaderAPI,
-            "icon": None
-        },
-        "kitsune": {
-            "name": "Kitsune",
-            "description": "Generate foxgirl images from nekos.best.",
-            "class": KitsuneDownloaderAPI,
-            "icon": None
-        }
-    }
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.settings = UserPreferences()
 
+        self.presets = Presets(self.settings)
         self.downloaders = {}
         self.source_store = Gio.ListStore(item_type=SourceItem)
-        
-        saved_source = self.settings.get_preference("source")
-        default_index = 0
-        found_source = False
+        self.selected_id = None
+        self._rebuilding = False
+        self.texture = None
+        self.tags_popover = None
+        self.tags_button.connect("clicked", self.on_tags_clicked)
 
-        for i, (key, value) in enumerate(self.AVAILABLE_SOURCES.items()):
-            api = value["class"](settings=self.settings)
-            self.downloaders[key] = api
-            item = SourceItem(key, value["name"], value.get("description", ""), api, value.get("icon"))
-            self.source_store.append(item)
-            if key == saved_source:
-                default_index = i
-                found_source = True
-        
-        if not found_source and self.source_store.get_n_items() > 0:
-            default_index = 0
-
-        self.source_selector.set_model(self.source_store)
-        
         factory = Gtk.SignalListItemFactory()
         factory.connect("setup", self.setup_source_item)
         factory.connect("bind", self.bind_source_item)
@@ -172,7 +136,8 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         button_factory.connect("bind", self.bind_source_button_item)
         self.source_selector.set_factory(button_factory)
         
-        self.source_selector.set_selected(default_index)
+        self.source_selector.set_model(self.source_store)
+        self.reload_sources(self.settings.get_preference("source"))
         self.source_selector.connect("notify::selected-item", self.on_source_changed)
 
         self.info = None
@@ -189,14 +154,9 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
 
         self.current = None  # source, url and info of the displayed image
         self.bookmarks = Bookmarks(self.settings.directory)
-        danbooru = self.downloaders["danbooru"]
-        self.tag_editor = TagEditor(danbooru.client, taglib.load(danbooru.tags),
-                                    self._on_tags_changed, self.async_reloadimage)
-        self.tag_revealer.set_child(self.tag_editor)
-        self.tags_button.connect(
-            "toggled", lambda b: self.tag_revealer.set_reveal_child(b.get_active()))
         self.bookmark_button.connect("clicked", self.on_bookmark_clicked)
-        self._update_tag_editor()
+        self.stats_menu = Gio.Menu()
+        self.menu_button.get_menu_model().prepend_section(None, self.stats_menu)
         self.stats = extras.Stats(self.settings.directory)
         self.history = extras.History(self.settings.directory)
         self._update_stats()
@@ -245,12 +205,12 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         desc_label = Gtk.Label(halign=Gtk.Align.START)
         desc_label.add_css_class("caption")
         desc_label.set_wrap(True)
-        desc_label.set_max_width_chars(30)
+        desc_label.set_max_width_chars(48)
         vbox.append(desc_label)
         
         box.append(vbox)
 
-        settings_btn = Gtk.Button(icon_name="emblem-system-symbolic")
+        settings_btn = Gtk.Button(label="✎", tooltip_text="Edit")
         settings_btn.add_css_class("circular")
         settings_btn.set_valign(Gtk.Align.CENTER)
         box.append(settings_btn)
@@ -286,49 +246,107 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
              settings_btn.disconnect(settings_btn._handler_id)
         
         def on_settings_clicked(btn):
-            item.api.open_settings_window(btn)
+            btn.get_ancestor(Gtk.Popover).popdown()
+            self.edit_source(item.id)
             
         settings_btn._handler_id = settings_btn.connect("clicked", on_settings_clicked)
+        settings_btn.set_visible(item.id != "+add")
+        desc_label.set_visible(bool(item.description))
+
+    def reload_sources(self, selected):
+        self._rebuilding = True
+        self.downloaders = {}
+        self.source_store.remove_all()
+        self.source_store.append(
+            SourceItem("+add", "Add custom source", "", None, "list-add-symbolic"))
+        index = 1  # position 0 is the add entry
+        for preset in self.presets.all():
+            api = SOURCE_TYPES[preset["type"]](settings=self.settings)
+            api.tags = preset["value"]
+            self.downloaders[preset["id"]] = api
+            if preset["id"] == selected:
+                index = self.source_store.get_n_items()
+            self.source_store.append(SourceItem(
+                preset["id"], preset["name"], preset["description"], api, preset["icon"], preset["type"]))
+        self.source_selector.set_selected(index)
+        self.selected_id = self.source_store.get_item(index).id
+        self.tag_client = self.downloaders["danbooru"].client
+        self._rebuilding = False
 
     def on_source_changed(self, dropdown, _pspec):
         item = dropdown.get_selected_item()
-        if item:
-            self.settings.set_preference("source", item.id)
-            self._update_tag_editor()
-            self.async_reloadimage()
+        if self._rebuilding or not item or item.id == self.selected_id:
+            return
+        if item.id == "+add":
+            def add():
+                self.reload_sources(self.selected_id)
+                self.edit_source(None)
+            GLib.idle_add(lambda: add() and False)
+            return
+        self.selected_id = item.id
+        self.settings.set_preference("source", item.id)
+        self.async_reloadimage()
 
-    def _update_tag_editor(self):
-        item = self.source_selector.get_selected_item()
-        danbooru = bool(item) and item.id in ("danbooru", "gelbooru")
-        self.tags_button.set_visible(danbooru)
-        self.tags_button.set_active(danbooru)
-        self.tag_revealer.set_reveal_child(danbooru)
-        if danbooru:
-            self.tag_editor.verify()
+    def edit_source(self, key):
+        return open_preset_editor(self, key)
 
-    def show_tag_editor(self, source):
-        for index in range(self.source_store.get_n_items()):
-            if self.source_store.get_item(index).id == source:
-                self.source_selector.set_selected(index)
-        self.tags_button.set_active(True)
-        self.tag_editor.entry.grab_focus()
+    def save_preset(self, key, name, kind, value):
+        self._select(self.presets.save(key, name, kind, value))
 
-    def _on_tags_changed(self, tags):
-        self.downloaders["danbooru"].set_tags(tags)
-        self.settings.set_preference("danbooru_tags", tags)
+    def delete_preset(self, key):
+        self.presets.delete(key)
+        self._select(key if self.presets.get(key) else "catgirl")
+
+    def _select(self, key):
+        self.reload_sources(key)
+        self.settings.set_preference("source", key)
+        self.async_reloadimage()
 
     def _update_stats(self):
-        total = self.stats.sfw + self.stats.nsfw
-        self.stats_button.set_label(str(total))
-        self.stats_label.set_label(
-            f"Images seen: {total}\nSFW: {self.stats.sfw}\nNSFW: {self.stats.nsfw}")
+        split = Gio.Menu()
+        split.append(f"SFW: {self.stats.sfw}", None)
+        split.append(f"NSFW: {self.stats.nsfw}", None)
+        self.stats_menu.remove_all()
+        self.stats_menu.append_submenu(f"Images seen: {self.stats.sfw + self.stats.nsfw}", split)
+
+    def _scale(self):
+        native = self.get_native()
+        surface = native.get_surface() if native else None
+        if surface and hasattr(surface, "get_scale"):
+            return surface.get_scale()
+        return self.get_scale_factor()
 
     def apply_image_size(self):
-        original = self.settings.get_preference("original_size") is not False
-        self.image.set_can_shrink(not original)
-        align = Gtk.Align.CENTER if original else Gtk.Align.FILL
-        self.image.set_halign(align)
-        self.image.set_valign(align)
+        """Always fit the window. Small images grow only if the user wants that."""
+        enlarge = bool(self.settings.get_preference("enlarge_small"))
+        self.image.set_content_fit(Gtk.ContentFit.CONTAIN if enlarge else Gtk.ContentFit.SCALE_DOWN)
+        if self.texture:
+            self.image.set_paintable(SharpPaintable(self.texture, self._scale()))
+
+    def on_tags_clicked(self, button):
+        preset = self.presets.get(self.selected_id)
+        if preset["type"] not in BOORUS:
+            self.edit_source(preset["id"])
+            return
+        if self.tags_popover:
+            self.tags_popover.unparent()
+        popover = self.tags_popover = Gtk.Popover()
+
+        def changed(value):
+            self.presets.save(preset["id"], preset["name"], preset["type"], value)
+            self.downloaders[preset["id"]].tags = value
+
+        def search():
+            popover.popdown()
+            self.async_reloadimage()
+
+        editor = TagEditor(self.tag_client, taglib.load(preset["value"]), changed, search)
+        editor.set_size_request(440, -1)
+        popover.set_child(editor)
+        popover.set_parent(button)
+        popover.popup()
+        editor.entry.grab_focus()
+        editor.verify()
 
     def _start_loading(self):
         self._is_loading = True
@@ -340,7 +358,8 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         if self._is_loading:
             return
         self._start_loading()
-        api = self.downloaders.get(entry["source"]) or self.downloaders["catgirl"]
+        api = self.downloaders.get(entry["source"]) or self.downloaders.get(entry.get("type")) \
+            or self.downloaders["catgirl"]
         load_image_with_callback(
             entry["url"],
             lambda loader, data: self._on_image_loaded(
@@ -358,10 +377,10 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         try:
             added = self.bookmarks.toggle(dict(self.current, link=link, artist=artist))
         except OSError:
-            self.toast_overlay.add_toast(Adw.Toast.new("Could not save the bookmark"))
+            self._toast("Could not save the bookmark")
             return
         self.update_bookmark_button()
-        self.toast_overlay.add_toast(Adw.Toast.new("Bookmarked" if added else "Bookmark removed"))
+        self._toast("Bookmarked" if added else "Bookmark removed")
 
     def update_bookmark_button(self):
         saved = bool(self.current) and self.bookmarks.has(self.current["url"])
@@ -493,17 +512,23 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
 
     def _on_image_loaded(self, loader, content, info, source_id, url, fetched=True):
         try:
+            preset = self.presets.get(source_id)
+            kind = preset["type"] if preset else source_id
             if fetched:
-                self.stats.add(extras.is_nsfw(source_id, info))
+                self.stats.add(extras.is_nsfw(kind, info))
                 self.history.add(url)
                 self._update_stats()
-            self.current = {"source": source_id, "url": url, "info": info}
+            self.current = {"source": source_id, "type": kind, "url": url, "info": info}
             self.update_bookmark_button()
             self.info = info
             self.imagecontent = content
             
             # Loader is already closed and should have pixbuf
-            self.image.set_pixbuf(loader.get_pixbuf())
+            pixbuf = loader.get_pixbuf()
+            self.texture = Gdk.Texture.new_for_pixbuf(pixbuf)
+            self.apply_image_size()
+            self.image.set_tooltip_text(
+                f"{pixbuf.get_width()} × {pixbuf.get_height()} px, {len(content) // 1024} KB")
             
             image_format = loader.get_format()
             if image_format and image_format.extensions:
@@ -580,45 +605,27 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Could not save image"))
 
     def file_chooser_dialog(self, ae=None):
-        """Displays the dialog to save the image
-        """
-        if not self.info:
+        """Ask where to save the image."""
+        if not self.imagecontent:
             return
-        self.dialog = Gtk.FileChooserDialog(title="Save file", parent=self,
-                                            action=Gtk.FileChooserAction.SAVE)
+        content = self.imagecontent
+        name = extras.file_name(
+            self.current["url"], self.settings.get_preference("file_name_mode"),
+            self.settings.get_preference("file_name_custom") or "catgirl", self.image_extension)
+        dialog = Gtk.FileDialog(title="Save file", modal=True, initial_name=name)
+        folder = self.settings.get_download_path()
+        if os.path.isdir(folder):
+            dialog.set_initial_folder(Gio.File.new_for_path(folder))
 
-        downloader = self.get_selected_downloader()
+        def done(source, result):
+            try:
+                path = source.save_finish(result).get_path()
+            except GLib.Error:
+                return  # cancelled
+            try:
+                with open(path, "wb") as file:
+                    file.write(content)
+            except (OSError, TypeError):
+                self._toast("Could not save image")
 
-        current_name = "image"
-        if downloader:
-             current_name = downloader.get_filename_suggestion(self.image_extension, self.info)
-
-        if self.image_extension:
-            # If we know the extension, add a filter for it
-            file_extension = self.image_extension
-            image_filter = Gtk.FileFilter()
-            image_filter.set_name(f"{file_extension.upper()} files")
-            image_filter.add_pattern(f"*.{file_extension}")
-            self.dialog.add_filter(image_filter)
-        
-        self.dialog.set_current_name(current_name)
-
-        download_folder = self.settings.get_download_path()
-        if os.path.isdir(download_folder):
-            self.dialog.set_current_folder(Gio.File.new_for_path(download_folder))
-
-        # Buttons
-        self.dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
-        self.dialog.add_button('Save', Gtk.ResponseType.OK)
-        self.dialog.connect('response', self.responsehandler)
-        self.dialog.show()
-
-    def responsehandler(self, dialog, response_id):
-        """Save image and destroy file chooser"""
-        if response_id == Gtk.ResponseType.OK:
-            file = dialog.get_file()
-            filename = file.get_path()
-            if self.imagecontent:
-                with open(filename, "wb") as f:
-                    f.write(self.imagecontent)
-        dialog.destroy()
+        dialog.save(self, None, done)

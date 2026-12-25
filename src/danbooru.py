@@ -1,6 +1,6 @@
 import os
 import time
-from typing import Optional, Any
+from typing import Optional
 
 from . import tags as taglib
 from .api_base import BaseDownloaderAPI
@@ -95,13 +95,3 @@ class DanbooruDownloaderAPI(BaseDownloaderAPI):
         data = info or self.info
         name = f"danbooru_{(data or {}).get('id') or int(time.time())}"
         return f"{name}.{extension}" if extension else name
-
-    def open_settings_window(self, parent: Any) -> None:
-        """The gear button opens the inline tag editor of the main window."""
-        from gi.repository import Gtk
-
-        popover = parent.get_ancestor(Gtk.Popover)
-        window = parent.get_root()
-        if popover:
-            popover.popdown()
-        window.show_tag_editor("danbooru")
