@@ -27,19 +27,6 @@ The window looks like the original. Reload, Download and Bookmark sit together o
 - **Stats:** menu, "Images seen", shows SFW and NSFW counts.
 - **Anti-repeat:** Preferences switch. Remembers the last 3000 images.
 
-## First time on GitHub
-```sh
-sudo pacman -S --needed git github-cli unzip
-gh auth login
-git config --global user.name "YOUR NAME"
-git config --global user.email "YOU@users.noreply.github.com"
-cd ~/Downloads/catgirl-downloader-enhanced
-gh repo create catgirl-downloader-enhanced --public --source=. --remote=origin --push
-./install.sh
-python compiler.py publish
-```
-At `gh auth login` choose GitHub.com, HTTPS, Yes, "Login with a web browser". Copy the code it shows and paste it in the browser. The repository must be public for in-app updates. At publish, type the tag it asks for (`v1.0.0`).
-
 ## Settings
 Preferences holds the NSFW mode, save folder, file names and accounts. Data lives in `~/.config/catgirldownloader/`: `config.json` (readable only by you), `presets.json`, `bookmarks.json`, `stats.json`, `history.json`. Updates never touch this folder. You can also set `DANBOORU_LOGIN` with `DANBOORU_API_KEY`, or `GELBOORU_USER_ID` with `GELBOORU_API_KEY`.
 
