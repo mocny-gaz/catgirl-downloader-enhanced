@@ -28,7 +28,8 @@ def open_bookmarks(window):
         row.add_suffix(widget)
 
     def add_row(entry):
-        source = window.AVAILABLE_SOURCES.get(entry["source"], {}).get("name", entry["source"])
+        preset = window.presets.get(entry["source"])
+        source = preset["name"] if preset else "Removed source"
         link = entry.get("link") or entry["url"]
         row = Adw.ActionRow(use_markup=False, subtitle_lines=1)
         row.set_title(f"{source}: {entry['artist']}" if entry.get("artist") else source)

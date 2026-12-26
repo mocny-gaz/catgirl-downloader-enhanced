@@ -15,6 +15,20 @@
                 <child type="start">
                   <object class="GtkButton" id="refresh_button">
                     <property name="icon-name">view-refresh-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Reload</property>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkButton" id="savebutton">
+                    <property name="icon-name">folder-download-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Download</property>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkButton" id="bookmark_button">
+                    <property name="label">☆</property>
+                    <style><class name="flat"/></style>
+                    <property name="tooltip-text" translatable="yes">Bookmark</property>
                   </object>
                 </child>
                 <child type="start">
@@ -37,63 +51,29 @@
                     </child>
                   </object>
                 </child>
-                <child type="start">
-                  <object class="GtkToggleButton" id="tags_button">
-                    <property name="icon-name">edit-find-symbolic</property>
-                    <property name="tooltip-text" translatable="yes">Danbooru tags</property>
-                    <property name="visible">False</property>
-                  </object>
-                </child>
                 <child type="title">
                   <object class="GtkDropDown" id="source_selector">
                     <property name="visible">True</property>
                   </object>
                 </child>
                 <child type="end">
-                  <object class="GtkButton" id="savebutton">
-                    <property name="icon-name">folder-download-symbolic</property>
-                  </object>
-                </child>
-                <child type="end">
-                  <object class="GtkButton" id="bookmark_button">
-                    <property name="label">☆</property>
-                    <property name="tooltip-text" translatable="yes">Bookmark</property>
-                  </object>
-                </child>
-                <child type="end">
-                  <object class="GtkMenuButton" id="stats_button">
-                    <property name="tooltip-text" translatable="yes">Images seen</property>
-                    <property name="popover">
-                      <object class="GtkPopover">
-                        <child>
-                          <object class="GtkLabel" id="stats_label">
-                            <property name="xalign">0</property>
-                          </object>
-                        </child>
-                      </object>
-                    </property>
-                  </object>
-                </child>
-                <child type="end">
-                  <object class="GtkMenuButton">
+                  <object class="GtkMenuButton" id="menu_button">
                     <property name="icon-name">open-menu-symbolic</property>
                     <property name="menu-model">primary_menu</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkButton" id="tags_button">
+                    <property name="label" translatable="yes">Tags</property>
                   </object>
                 </child>
               </object>
             </child>
             <child>
-              <object class="GtkRevealer" id="tag_revealer"/>
-            </child>
-            <child>
-              <object class="GtkScrolledWindow">
+              <object class="GtkPicture" id="image">
+                <property name="visible">false</property>
                 <property name="vexpand">true</property>
-                <child>
-                  <object class="GtkPicture" id="image">
-                    <property name="visible">false</property>
-                    <property name="content-fit">contain</property>
-                  </object>
-                </child>
+                <property name="content-fit">scale-down</property>
               </object>
             </child>
           </object>
@@ -108,16 +88,22 @@
         <attribute name="action">app.bookmarks</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Check for _Updates</attribute>
-        <attribute name="action">app.update</attribute>
+        <attribute name="label" translatable="yes">_Edit Source</attribute>
+        <attribute name="action">app.source</attribute>
       </item>
       <item>
         <attribute name="label" translatable="yes">_About Art</attribute>
         <attribute name="action">app.show-art-about</attribute>
       </item>
+    </section>
+    <section>
       <item>
         <attribute name="label" translatable="yes">_Preferences</attribute>
         <attribute name="action">app.preferences</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Check for _Updates</attribute>
+        <attribute name="action">app.update</attribute>
       </item>
       <item>
         <attribute name="label" translatable="yes">_About CatgirlDownloader</attribute>

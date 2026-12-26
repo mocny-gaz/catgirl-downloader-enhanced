@@ -82,7 +82,13 @@ def _wrap_box():
     return box
 
 
+_css_loaded = []
+
+
 def _load_css():
+    if _css_loaded:
+        return
+    _css_loaded.append(True)
     provider = Gtk.CssProvider()
     if hasattr(provider, "load_from_string"):
         provider.load_from_string(CSS)
@@ -93,7 +99,7 @@ def _load_css():
 
 
 class TagEditor(Gtk.Box):
-    def __init__(self, client, tags, on_change, on_search):
+    def __init__(self, client, tags, on_change, on_search, action="Search"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         _load_css()
         self.add_css_class("tag-editor")
@@ -109,12 +115,13 @@ class TagEditor(Gtk.Box):
         self.chips = _wrap_box()
         self.corrections = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.entry = Gtk.Entry(hexpand=True, placeholder_text="Add tags, separated by commas")
-        search = Gtk.Button(label="Search")
-        search.add_css_class("suggested-action")
-        search.connect("clicked", lambda _: self.search())
         line = Gtk.Box(spacing=6)
         line.append(self.entry)
-        line.append(search)
+        if action:
+            search = Gtk.Button(label=action)
+            search.add_css_class("suggested-action")
+            search.connect("clicked", lambda _: self.search())
+            line.append(search)
         self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.listbox.add_css_class("boxed-list")
         self.listbox.connect("row-activated", lambda _, row: self.accept(row.get_index()))
@@ -183,11 +190,15 @@ class TagEditor(Gtk.Box):
         self.dismissed.add(tag)
         self.render()
 
-    def search(self):
+    def commit(self):
+        """Turn text still in the entry into tags."""
         text = self.entry.get_text()
         if text.strip():
             self.entry.set_text("")
             self.add(taglib.parse(text))
+
+    def search(self):
+        self.commit()
         self.on_search()
 
     def _changed(self):

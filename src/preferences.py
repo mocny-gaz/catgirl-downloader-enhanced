@@ -12,7 +12,7 @@ class UserPreferences:
             "danbooru_tags": "",
             "download_path": "",
             "auto_save_enabled": True,
-            "original_size": True,
+            "enlarge_small": False,
             "anti_repeat": False,
             "file_name_mode": "Image name",
             "file_name_custom": "catgirl",

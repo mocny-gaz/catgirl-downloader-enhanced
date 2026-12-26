@@ -10,7 +10,8 @@ from .api_base import BaseDownloaderAPI
 class KitsuneDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
         super().__init__()
-        self.endpoint = "https://nekos.best/api/v2/kitsune"
+        self.endpoint = "https://nekos.best/api/v2/"
+        self.tags = ""
 
     def get_image_url(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW) -> Optional[str]:
         # nekos.best only serves SFW content, so nsfw_mode is intentionally ignored.
@@ -18,7 +19,10 @@ class KitsuneDownloaderAPI(BaseDownloaderAPI):
         # browser User-Agent (403), but allows the default python-requests UA (200).
         # So we deliberately send no custom headers here.
         try:
-            r = requests.get(self.endpoint, timeout=10)
+            category = self.tags.strip().lower()
+            if category not in ("neko", "waifu", "husbando"):
+                category = "kitsune"
+            r = requests.get(self.endpoint + category, timeout=10)
             if r.status_code != 200:
                 return None
         except Exception as e:

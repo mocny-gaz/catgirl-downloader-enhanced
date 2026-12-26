@@ -36,7 +36,7 @@ def is_nsfw(source, info):
     if source == "waifu":
         item = (info.get("items") or [info])[0]
         return bool(item.get("isNsfw", item.get("is_nsfw")))
-    return False
+    return bool(info.get("nsfw"))
 
 
 class Stats:

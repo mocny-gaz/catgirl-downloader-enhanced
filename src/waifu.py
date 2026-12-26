@@ -4,11 +4,13 @@ from typing import Optional
 
 from .types import NSFWOption
 from .api_base import BaseDownloaderAPI
+from . import tags as taglib
 
 class WaifuDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
         super().__init__()
         self.endpoint = "https://waifu-api-031n.onrender.com/images"
+        self.tags = ""
 
     def get_page(self, nsfw: Optional[bool] = None) -> Optional[str]:
         try:
@@ -18,6 +20,8 @@ class WaifuDownloaderAPI(BaseDownloaderAPI):
                 params = {"IsNsfw": "True"}
             else:
                 params = {"IsNsfw": "False"}
+            if taglib.wanted(self.tags):
+                params["IncludedTags"] = taglib.wanted(self.tags)
             r = requests.get(self.endpoint, params=params, timeout=10)
             if r.status_code == 200:
                 return r.text
@@ -33,7 +37,11 @@ class WaifuDownloaderAPI(BaseDownloaderAPI):
         try:
             data = json.loads(response)
             self.info = data
-            return data["items"][0]['url']
+            item = data["items"][0]
+            names = [t.get("slug") or t.get("name") if isinstance(t, dict) else t for t in item.get("tags", [])]
+            if not taglib.tags_allowed(names, item.get("isNsfw", item.get("is_nsfw"))):
+                return None
+            return item['url']
         except Exception as e:
             print(e)
             return None

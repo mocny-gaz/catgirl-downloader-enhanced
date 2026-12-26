@@ -1,14 +1,33 @@
 import requests
 import json
+import random
 from typing import Optional
 
 from .types import NSFWOption
 from .api_base import BaseDownloaderAPI
+from . import tags as taglib
 
 class CatgirlDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
         super().__init__()
         self.endpoint = "https://nekos.moe/api/v1/random/image"
+        self.tags = ""
+
+    def search_by_tags(self, nsfw_mode):
+        body = {"tags": ", ".join(taglib.wanted(self.tags)), "limit": 50}
+        if nsfw_mode in (NSFWOption.ONLY_NSFW, NSFWOption.ONLY_NSFW.value):
+            body["nsfw"] = True
+        elif nsfw_mode in (NSFWOption.BLOCK_NSFW, NSFWOption.BLOCK_NSFW.value):
+            body["nsfw"] = False
+        try:
+            r = requests.post("https://nekos.moe/api/v1/images/search", json=body, timeout=10)
+            images = [i for i in r.json()["images"]
+                      if taglib.tags_allowed(i.get("tags", []), i.get("nsfw"))]
+            self.info = {"images": [random.choice(images)]}
+            return self.info["images"][0]["id"]
+        except Exception as e:
+            print(e)
+            return None
 
     def get_random_image_id(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW) -> Optional[str]:
         try:
@@ -34,7 +53,8 @@ class CatgirlDownloaderAPI(BaseDownloaderAPI):
             return None
 
     def get_image_url(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW) -> Optional[str]:
-        image_id = self.get_random_image_id(nsfw_mode)
+        find = self.search_by_tags if taglib.wanted(self.tags) else self.get_random_image_id
+        image_id = find(nsfw_mode)
         if image_id:
             return "https://nekos.moe/image/" + image_id
         return None

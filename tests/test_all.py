@@ -16,6 +16,7 @@ sys.path.insert(0, _package)
 
 from catgirldownloader import extras, tags, updater  # noqa: E402
 from catgirldownloader.bookmarks import Bookmarks  # noqa: E402
+from catgirldownloader.presets import Presets  # noqa: E402
 from catgirldownloader.danbooru_api import DanbooruClient  # noqa: E402
 
 
@@ -76,6 +77,24 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(extras.Stats(self.dir).nsfw, 1)
         extras.History(self.dir).add("u")
         self.assertTrue(extras.History(self.dir).seen("u"))
+
+    def test_presets(self):
+        class Settings:
+            directory = self.dir
+
+            def get_preference(self, key):
+                return "old_tag"
+
+        presets = Presets(Settings())
+        self.assertEqual(presets.get("danbooru")["value"], "old_tag")
+        key = presets.save(None, "Mine", "danbooru", "solo")
+        self.assertEqual(Presets(Settings()).get(key)["value"], "solo")
+        presets.delete(key)
+        presets.delete("danbooru")
+        self.assertIsNone(presets.get(key))
+        self.assertEqual(presets.get("danbooru")["value"], "")
+        self.assertFalse(tags.tags_allowed([next(iter(tags.BLOCKED))], False))
+        self.assertEqual(tags.wanted("maid, child, " + next(iter(tags.BLOCKED))), ["maid", "child"])
 
     def test_file_name(self):
         self.assertEqual(extras.file_name("https://x/a%20b.png?1", "Image name", "c", "png"), "a b.png")

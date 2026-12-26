@@ -17,6 +17,7 @@ class GelbooruDownloaderAPI(BaseDownloaderAPI):
         self._settings = settings
         self.endpoint = os.environ.get("CATGIRL_GELBOORU_URL", "https://gelbooru.com")
         self.error = None
+        self.tags = ""
         self.skip = lambda url: False
 
     def _setting(self, key):
@@ -24,7 +25,7 @@ class GelbooruDownloaderAPI(BaseDownloaderAPI):
         return stored or os.environ.get(key.upper(), "")
 
     def build_query(self, nsfw_mode):
-        tags = taglib.load(self._setting("danbooru_tags"))  # shared with Danbooru
+        tags = taglib.load(self.tags)
         either = [t[1:] for t in tags if t.startswith("~")]
         query = [t for t in tags if not t.startswith("~")]
         if either:
@@ -81,11 +82,3 @@ class GelbooruDownloaderAPI(BaseDownloaderAPI):
     def get_filename_suggestion(self, extension, info=None):
         name = f"gelbooru_{(info or self.info or {}).get('id') or int(time.time())}"
         return f"{name}.{extension}" if extension else name
-
-    def open_settings_window(self, parent):
-        from gi.repository import Gtk
-
-        popover, window = parent.get_ancestor(Gtk.Popover), parent.get_root()
-        if popover:
-            popover.popdown()
-        window.show_tag_editor("gelbooru")

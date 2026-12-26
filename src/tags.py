@@ -129,3 +129,14 @@ def post_allowed(post, sfw_only):
 def pick(posts, skip):
     """A random post, preferring one that `skip` does not reject."""
     return random.choice([p for p in posts if not skip(p["file_url"])] or posts)
+
+
+def tags_allowed(names, nsfw):
+    """Content rule for sources whose replies list tags."""
+    have = {normalize(str(n)) for n in names}
+    return not (have & BLOCKED or (nsfw and have & MINOR))
+
+
+def wanted(value):
+    """Comma separated tags of a simple source, without censored ones."""
+    return [t.strip() for t in (value or "").split(",") if t.strip() and not is_blocked(normalize(t))]
