@@ -1,4 +1,3 @@
-import requests
 import json
 import random
 from typing import Optional
@@ -6,6 +5,7 @@ from typing import Optional
 from .types import NSFWOption
 from .api_base import BaseDownloaderAPI
 from . import tags as taglib
+from .net import session
 
 class CatgirlDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
@@ -20,7 +20,7 @@ class CatgirlDownloaderAPI(BaseDownloaderAPI):
         elif nsfw_mode in (NSFWOption.BLOCK_NSFW, NSFWOption.BLOCK_NSFW.value):
             body["nsfw"] = False
         try:
-            r = requests.post("https://nekos.moe/api/v1/images/search", json=body, timeout=10)
+            r = session.post("https://nekos.moe/api/v1/images/search", json=body, timeout=10)
             images = [i for i in r.json()["images"]
                       if taglib.tags_allowed(i.get("tags", []), i.get("nsfw"))]
             self.info = {"images": [random.choice(images)]}
@@ -38,7 +38,7 @@ class CatgirlDownloaderAPI(BaseDownloaderAPI):
             elif nsfw_mode == NSFWOption.BLOCK_NSFW or nsfw_mode == NSFWOption.BLOCK_NSFW.value:
                 url += "?nsfw=false"
 
-            r = requests.get(url, timeout=10)
+            r = session.get(url, timeout=10)
             if r.status_code != 200:
                 return None
         except Exception as e:

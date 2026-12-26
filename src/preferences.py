@@ -14,6 +14,8 @@ class UserPreferences:
             "auto_save_enabled": True,
             "enlarge_small": False,
             "anti_repeat": False,
+            "show_stats": False,
+            "preload": True,
             "file_name_mode": "Image name",
             "file_name_custom": "catgirl",
             "gelbooru_user_id": "",

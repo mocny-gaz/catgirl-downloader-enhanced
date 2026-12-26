@@ -8,9 +8,10 @@ from collections import OrderedDict
 import requests
 
 from . import tags as taglib
+from .net import session
 
 DEFAULT_URL = "https://danbooru.donmai.us"
-USER_AGENT = "CatgirlDownloader/1.0 (+https://github.com/NyarchLinux/CatgirlDownloader)"
+USER_AGENT = "CatgirlDownloaderEnhanced/1.1 (+https://github.com/mocny-gaz/catgirl-downloader-enhanced)"
 
 
 class ApiError(Exception):
@@ -77,7 +78,7 @@ class DanbooruClient:
             self._next = now + wait + self.interval
         time.sleep(wait)
         try:
-            response = requests.get(self.base + path, params=params, auth=auth, timeout=10,
+            response = session.get(self.base + path, params=params, auth=auth, timeout=10,
                                     headers={"User-Agent": USER_AGENT})
             if response.status_code == 429:
                 retry = response.headers.get("Retry-After", "")
@@ -86,7 +87,11 @@ class DanbooruClient:
             if response.status_code == 401:
                 raise ApiError("Danbooru rejected your username or API key.")
             if response.status_code != 200:
-                raise ApiError(f"Danbooru returned error {response.status_code}.")
+                try:
+                    detail = response.json().get("message")
+                except (ValueError, AttributeError):
+                    detail = None
+                raise ApiError(f"Danbooru error {response.status_code}: {detail or 'request refused'}")
             data = response.json()
         except requests.RequestException:
             raise ApiError("Cannot reach Danbooru. Check your connection.") from None

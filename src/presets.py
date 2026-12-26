@@ -10,7 +10,7 @@ TYPES = {
     "catgirl": ("Catgirl", "nekos.moe", "Optional tags, separated by commas. Empty means any image."),
     "waifu": ("Waifu", "waifu.im", "Optional tags, separated by commas. Empty means any image."),
     "danbooru": ("Danbooru", "danbooru.donmai.us", "Tags, separated by commas."),
-    "gelbooru": ("Gelbooru", "gelbooru.com", "Tags, separated by commas. Needs your key in Preferences."),
+    "gelbooru": ("Gelbooru", "gelbooru.com", "Tags, separated by commas. Needs your key in Settings."),
     "kitsune": ("Kitsune", "nekos.best", "Category: kitsune, neko, waifu or husbando."),
     "url": ("Custom URL", "your link", "A link that returns an image or JSON with image links."),
 }

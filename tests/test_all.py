@@ -16,6 +16,7 @@ sys.path.insert(0, _package)
 
 from catgirldownloader import extras, tags, updater  # noqa: E402
 from catgirldownloader.bookmarks import Bookmarks  # noqa: E402
+from catgirldownloader.danbooru import DanbooruDownloaderAPI  # noqa: E402
 from catgirldownloader.presets import Presets  # noqa: E402
 from catgirldownloader.danbooru_api import DanbooruClient  # noqa: E402
 
@@ -62,6 +63,33 @@ class TagTests(unittest.TestCase):
             self.assertEqual((state, suggestions[0]["tags"]), ("unknown", right), wrong)
         self.assertEqual(client.check("hatsune_miku")[0], "valid")
         self.assertEqual([r["name"] for r in client.autocomplete("bla")], ["black_hair"])
+
+
+class LimitedDanbooru(FakeDanbooru):
+    """Applies Danbooru's rule for anonymous accounts: two counted terms."""
+    calls = 0
+
+    def get(self, path, params, ttl=600):
+        if path != "/posts.json":
+            return super().get(path, params, ttl)
+        terms = [t for t in params.get("tags", "").split()
+                 if t.split(":")[0] not in tags.FREE_METATAGS]
+        assert "random" not in params and len(terms) <= 2, "error 422: " + str(params)
+        self.calls += 1
+        return [{"id": i, "file_url": f"u{i}", "file_ext": "png", "rating": "g",
+                 "tag_string": "1girl hatsune_miku blue_eyes"} for i in range(1, 41)]
+
+
+class SearchTests(unittest.TestCase):
+    def test_two_tags_stay_under_the_limit_and_reuse_one_batch(self):
+        api = DanbooruDownloaderAPI()
+        api.client = LimitedDanbooru()
+        api.tags = "1girl hatsune_miku blue_eyes"
+        first = api.get_image_url()
+        calls = api.client.calls
+        second = api.get_image_url()
+        self.assertTrue(first and second and first != second, api.error)
+        self.assertEqual(api.client.calls, calls)  # served from the batch
 
 
 class StorageTests(unittest.TestCase):

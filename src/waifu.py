@@ -1,10 +1,10 @@
-import requests
 import json
 from typing import Optional
 
 from .types import NSFWOption
 from .api_base import BaseDownloaderAPI
 from . import tags as taglib
+from .net import session
 
 class WaifuDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
@@ -22,7 +22,7 @@ class WaifuDownloaderAPI(BaseDownloaderAPI):
                 params = {"IsNsfw": "False"}
             if taglib.wanted(self.tags):
                 params["IncludedTags"] = taglib.wanted(self.tags)
-            r = requests.get(self.endpoint, params=params, timeout=10)
+            r = session.get(self.endpoint, params=params, timeout=10)
             if r.status_code == 200:
                 return r.text
             else:

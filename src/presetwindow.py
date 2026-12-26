@@ -2,6 +2,7 @@ from gi.repository import Adw, Gtk
 
 from . import tags as taglib
 from .presets import BOORUS, TYPES
+from .suggest import SuggestEntry, provider
 from .tageditor import TagEditor
 
 
@@ -19,7 +20,8 @@ def open_preset_editor(window, key=None):
     group.add(kind)
     hint = Gtk.Label(xalign=0, wrap=True)
     hint.add_css_class("dim-label")
-    text = Gtk.Entry(text="" if preset["type"] in BOORUS else preset["value"])
+    text = SuggestEntry(lambda: provider(window, kinds[kind.get_selected()]),
+                        "" if preset["type"] in BOORUS else preset["value"])
     state = {"save": not new}
 
     def booru():
@@ -35,6 +37,7 @@ def open_preset_editor(window, key=None):
     def update(*_):
         editor.set_visible(booru())
         text.set_visible(not booru())
+        text.hide_suggestions()
         hint.set_label(TYPES[kinds[kind.get_selected()]][2])
 
     def value():
@@ -80,10 +83,11 @@ def open_preset_editor(window, key=None):
     box.append(Gtk.ScrolledWindow(child=body, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
     dialog.set_content(box)
     kind.connect("notify::selected", update)
-    text.connect("activate", lambda _: finish())
+    text.entry.connect("activate", lambda _: finish())
     dialog.connect("close-request", closing)
     update()
     editor.verify()
-    dialog.editor, dialog.name_row, dialog.text_entry, dialog.save_button = editor, name, text, save
+    dialog.suggest = text
+    dialog.editor, dialog.name_row, dialog.text_entry, dialog.save_button = editor, name, text.entry, save
     dialog.present()
     return dialog

@@ -13,6 +13,20 @@
             <child>
               <object class="GtkHeaderBar" id="header_bar">
                 <child type="start">
+                  <object class="GtkButton" id="back_button">
+                    <property name="icon-name">go-previous-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Previous image</property>
+                    <property name="sensitive">False</property>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkButton" id="forward_button">
+                    <property name="icon-name">go-next-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Next image</property>
+                    <property name="sensitive">False</property>
+                  </object>
+                </child>
+                <child type="start">
                   <object class="GtkButton" id="refresh_button">
                     <property name="icon-name">view-refresh-symbolic</property>
                     <property name="tooltip-text" translatable="yes">Reload</property>
@@ -26,13 +40,8 @@
                 </child>
                 <child type="start">
                   <object class="GtkButton" id="bookmark_button">
-                    <property name="label">☆</property>
-                    <style><class name="flat"/></style>
+                    <property name="icon-name">cg-star-symbolic</property>
                     <property name="tooltip-text" translatable="yes">Bookmark</property>
-                  </object>
-                </child>
-                <child type="start">
-                  <object class="GtkSpinner" id="spinner">
                   </object>
                 </child>
                 <child type="start">
@@ -64,7 +73,8 @@
                 </child>
                 <child type="end">
                   <object class="GtkButton" id="tags_button">
-                    <property name="label" translatable="yes">Tags</property>
+                    <property name="icon-name">edit-find-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Tags</property>
                   </object>
                 </child>
               </object>
@@ -98,7 +108,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Preferences</attribute>
+        <attribute name="label" translatable="yes">_Settings</attribute>
         <attribute name="action">app.preferences</attribute>
       </item>
       <item>

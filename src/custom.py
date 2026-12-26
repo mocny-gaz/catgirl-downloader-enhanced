@@ -10,6 +10,7 @@ from .api_base import BaseDownloaderAPI
 from .danbooru_api import USER_AGENT
 from .extras import IMAGE_EXTENSIONS
 from .types import NSFWOption
+from .net import session
 
 
 def _walk(value, key=""):
@@ -62,7 +63,7 @@ class CustomDownloaderAPI(BaseDownloaderAPI):
             self.error = "This source needs a valid and allowed http link."
             return None
         try:
-            with requests.get(url, headers=self.get_request_headers(), timeout=15, stream=True) as reply:
+            with session.get(url, headers=self.get_request_headers(), timeout=15, stream=True) as reply:
                 reply.raise_for_status()
                 if reply.headers.get("Content-Type", "").startswith("image/"):
                     self.info = {"url": reply.url, "nsfw": False}

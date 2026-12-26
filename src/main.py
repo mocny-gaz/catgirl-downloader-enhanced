@@ -44,8 +44,10 @@ class CatgirldownloaderApplication(Adw.Application):
         self.create_action('bookmark', lambda *_: self.window.on_bookmark_clicked(), ['<primary>d'])
         self.create_action('bookmarks', lambda *_: open_bookmarks(self.window), ['<primary>b'])
         self.create_action('source', lambda *_: self.window.edit_source(self.window.selected_id))
+        self.create_action('back', lambda *_: self.window.step(-1), ['<alt>Left'])
+        self.create_action('forward', lambda *_: self.window.step(1), ['<alt>Right'])
         self.create_action('update', lambda *_: open_update_dialog(self.window))
-        self.version = '1.0.0'
+        self.version = '1.1.0'
 
     def on_reload(self, widget, _):
         self.window.async_reloadimage()

@@ -1,10 +1,10 @@
-import requests
 import json
 import time
 from typing import Optional
 
 from .types import NSFWOption
 from .api_base import BaseDownloaderAPI
+from .net import session
 
 
 class KitsuneDownloaderAPI(BaseDownloaderAPI):
@@ -22,7 +22,7 @@ class KitsuneDownloaderAPI(BaseDownloaderAPI):
             category = self.tags.strip().lower()
             if category not in ("neko", "waifu", "husbando"):
                 category = "kitsune"
-            r = requests.get(self.endpoint + category, timeout=10)
+            r = session.get(self.endpoint + category, timeout=10)
             if r.status_code != 200:
                 return None
         except Exception as e:

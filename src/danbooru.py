@@ -1,4 +1,5 @@
 import os
+import random
 import time
 from typing import Optional
 
@@ -6,6 +7,8 @@ from . import tags as taglib
 from .api_base import BaseDownloaderAPI
 from .danbooru_api import ApiError, DanbooruClient, USER_AGENT
 from .types import NSFWOption
+
+FIELDS = "id,file_url,file_ext,rating,tag_string,tag_string_artist"
 
 
 class DanbooruDownloaderAPI(BaseDownloaderAPI):
@@ -16,6 +19,7 @@ class DanbooruDownloaderAPI(BaseDownloaderAPI):
         self.endpoint = self.client.base
         self.error = None
         self.skip = lambda url: False
+        self._pool_key, self._pool = None, []  # matching posts not shown yet
         self.tags = (settings.get_preference("danbooru_tags") if settings else "") or ""
 
     def _auth(self):
@@ -54,25 +58,50 @@ class DanbooruDownloaderAPI(BaseDownloaderAPI):
             server.append("rating:explicit")
         return server, local
 
+    def _batch(self, server, local, sfw, tries):
+        """Up to 10 matching posts from one request.
+
+        random=true is not used: Danbooru turns it into a search term, so two tags plus
+        random exceed the limit of two (error 422). A random id cursor costs nothing."""
+        params = {"limit": 200 if local else 100, "only": FIELDS}
+        if server:
+            params["tags"] = " ".join(server)
+        cursor = not any(t.lstrip("-~").startswith("order:") for t in server)
+        if cursor:
+            newest = self.client.get("/posts.json", {"limit": 1, "only": "id"})
+            oldest = self.client.get("/posts.json", dict(params, limit=1, only="id", page="a0"), ttl=3600)
+            if not newest or not oldest:
+                return []
+            low = oldest[0]["id"] + 1
+            span = low, max(low, newest[0]["id"] + 1)  # the newest id is cached, so clamp
+        for _ in range(tries):
+            posts = []
+            if cursor:
+                page = f"b{random.randint(*span)}"
+                posts = self.client.get("/posts.json", dict(params, page=page), ttl=0)
+            if len(posts) < 20:  # a rare tag: take everything from the newest page
+                posts = self.client.get("/posts.json", params, ttl=0)
+            good = [p for p in posts
+                    if taglib.post_allowed(p, sfw) and taglib.post_matches(p, local)]
+            if good or not posts:
+                return random.sample(good, min(len(good), 10))
+        return []
+
     def get_random_post(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW,
                         max_retries: int = 3) -> Optional[dict]:
         self.error = None
         sfw = nsfw_mode in (NSFWOption.BLOCK_NSFW, NSFWOption.BLOCK_NSFW.value)
         try:
             server, local = self.build_query(nsfw_mode)
-            for _ in range(max_retries):
-                params = {"random": "true", "limit": 200 if local else 20}
-                if server:
-                    params["tags"] = " ".join(server)
-                posts = self.client.get("/posts.json", params, ttl=0)
-                good = [p for p in posts
-                        if taglib.post_allowed(p, sfw) and taglib.post_matches(p, local)]
-                if good:
-                    self.info = taglib.pick(good, self.skip)
-                    return self.info
-                if not posts:
-                    break
-            self.error = "No image matches these tags."
+            key = (tuple(server), tuple(local), sfw)
+            if key != self._pool_key or not self._pool:
+                self._pool_key, self._pool = key, self._batch(server, local, sfw, max_retries)
+            if not self._pool:
+                self.error = "No image matches these tags."
+                return None
+            self.info = taglib.pick(self._pool, self.skip)
+            self._pool.remove(self.info)
+            return self.info
         except ApiError as error:
             self.error = str(error)
         return None

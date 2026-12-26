@@ -20,6 +20,12 @@ Not verified: live Danbooru, Gelbooru and GitHub APIs; a real Nyarch desktop; `i
 
 - Round 2 (patches/0002): original layout, source chooser with add and edit (`presets.py`, `presetwindow.py`, `custom.py`), Gtk.FileDialog folder picker, fit to window with trilinear downscaling (`imageview.py`; the user wants full images fitted, never scrolling), Tags button next to the menu. Not verified: 125% or 150% scale, tag search on nekos.moe and the waifu proxy (`IncludedTags`).
 
+## Round 3 (1.1.0, repository https://github.com/mocny-gaz/catgirl-downloader-enhanced)
+- The user's repository exists. Deliver changes as patches against their HEAD: pull first, they edit README on GitHub. Keep their edits.
+- Author patches as `mocny-gaz <krystian.polst@gmail.com>`, never as an assistant.
+- Error 422 cause: Danbooru turns `random=true` into a `random:N` term that counts toward the 2 tag limit. The app uses a random `page=b<id>` cursor. Never send `random=true`.
+- Not verified against live servers: cursor search, waifu tag list and `IncludedTags`, nekos.moe tag search, Gelbooru.
+
 ## Map
 - `src/tags.py` parsing, query plan, filters. `src/danbooru_api.py` API and corrections.
 - `src/tageditor.py`, `src/bookmarks*.py`, `src/extras.py`, `src/gelbooru.py`, `src/danbooru.py`.

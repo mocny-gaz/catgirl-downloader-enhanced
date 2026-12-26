@@ -38,6 +38,8 @@ catgirldownloader_sources = [
   'types.py',
   'api_base.py',
   'tags.py',
+  'net.py',
+  'suggest.py',
   'presets.py',
   'presetwindow.py',
   'custom.py',

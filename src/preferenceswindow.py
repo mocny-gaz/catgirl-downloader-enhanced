@@ -50,6 +50,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
             row.set_text(self.settings.get_preference(key) or "")
             row.connect("changed", lambda r, k=key: self.settings.set_preference(k, r.get_text().strip()))
 
+        self.set_title("Settings")
         self._add_extras()
         self.update_download_path_row()
         self.download_path_button.connect("clicked", self.on_choose_download_path)
@@ -61,7 +62,9 @@ class PreferencesWindow(Adw.PreferencesWindow):
         page = self.nsfw_dropdown.get_ancestor(Adw.PreferencesPage)
         view = Adw.PreferencesGroup(title="Viewing and saving")
         for key, title in (("enlarge_small", "Enlarge small images to fill the window"),
-                           ("anti_repeat", "Avoid repeated images")):
+                           ("anti_repeat", "Avoid repeated images"),
+                           ("preload", "Preload the next image"),
+                           ("show_stats", "Count images seen")):
             row = Adw.SwitchRow(title=title, active=bool(self.settings.get_preference(key)))
             row.connect("notify::active", self._on_switch, key)
             view.add(row)
@@ -86,6 +89,8 @@ class PreferencesWindow(Adw.PreferencesWindow):
         self.settings.set_preference(key, row.get_active())
         if key == "enlarge_small" and self.window is not None:
             self.window.apply_image_size()
+        if key == "show_stats" and self.window is not None:
+            self.window._update_stats()
 
     def update_download_path_row(self):
         path = self.settings.get_download_path()

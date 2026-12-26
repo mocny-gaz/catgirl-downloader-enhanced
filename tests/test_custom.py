@@ -17,3 +17,9 @@ class CustomJsonTests(unittest.TestCase):
             {"file_url": "https://x/c.jpg", "preview_url": "https://x/p.jpg", "rating": "e"}]}
         self.assertEqual(read_items(reply), [{"url": "https://x/a.png", "nsfw": False},
                                              {"url": "https://x/c.jpg", "nsfw": True}])
+
+    def test_waifu_tag_names(self):
+        from catgirldownloader.suggest import read_tag_names
+
+        reply = {"items": [{"slug": "maid"}, {"slug": "x", "isNsfw": True}], "totalCount": 2}
+        self.assertEqual(read_tag_names(reply), ["maid"])

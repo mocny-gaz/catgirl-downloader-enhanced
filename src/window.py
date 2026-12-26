@@ -19,7 +19,6 @@
 
 import os
 import threading
-import requests
 from gi.repository import Gtk, Adw, Gdk, GdkPixbuf, GLib, Gio, GObject
 
 from .catgirl import CatgirlDownloaderAPI
@@ -34,46 +33,23 @@ from .presets import BOORUS, Presets
 from .presetwindow import open_preset_editor
 from .custom import CustomDownloaderAPI
 from .imageview import SharpPaintable
-from .tageditor import TagEditor
+from .tageditor import TagEditor, load_css
+from .net import session
 from . import tags as taglib
 
 
-def load_image_with_callback(url, callback, error_callback=None, headers=None):
-    """
-    Load an image from URL and call the callback with the pixbuf loader when complete.
-    
-    Args:
-        url (str): The URL of the image to load
-        callback (callable): Function to call when image is loaded successfully.
-                           Should accept (pixbuf_loader, content_bytes) as argument
-        error_callback (callable, optional): Function to call on error.
-                                           Should accept (exception) as argument
-    """ 
-    def _load_image():
-        pixbuf_loader = GdkPixbuf.PixbufLoader()
-        data = bytearray()
-        try:
-            response = requests.get(url, headers=headers, stream=True, timeout=30)
-            response.raise_for_status()
-            
-            for chunk in response.iter_content(chunk_size=1024):
-                data.extend(chunk)
-                pixbuf_loader.write(chunk)
-            
-            pixbuf_loader.close()
-            
-            # Schedule callback on main thread
-            GLib.idle_add(callback, pixbuf_loader, bytes(data))
-            
-        except Exception as e:
-            print(f"Exception loading image: {e}")
-            if error_callback:
-                GLib.idle_add(error_callback, e)
-    
-    # Run the loading in a separate thread to avoid blocking the UI
-    thread = threading.Thread(target=_load_image)
-    thread.daemon = True
-    thread.start()
+class LoadError(Exception):
+    """A reason that can be shown to the user."""
+
+
+def decode(data):
+    loader = GdkPixbuf.PixbufLoader()
+    loader.write(data)
+    loader.close()
+    pixbuf = loader.get_pixbuf()
+    extensions = loader.get_format().get_extensions()
+    return pixbuf.apply_embedded_orientation() or pixbuf, extensions[0] if extensions else None
+
 
 class SourceItem(GObject.Object):
     __gtype_name__ = 'SourceItem'
@@ -98,7 +74,8 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
     __gtype_name__ = 'CatgirldownloaderWindow'
 
     refresh_button = Gtk.Template.Child("refresh_button")
-    spinner = Gtk.Template.Child("spinner")
+    back_button = Gtk.Template.Child("back_button")
+    forward_button = Gtk.Template.Child("forward_button")
     image = Gtk.Template.Child("image")
     save_button = Gtk.Template.Child("savebutton")
     auto_reload_switch = Gtk.Template.Child("auto_reload_switch")
@@ -117,7 +94,15 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         self.source_store = Gio.ListStore(item_type=SourceItem)
         self.selected_id = None
         self._rebuilding = False
-        self.texture = None
+        self.pixbuf = None
+        self.views, self.position = [], -1  # recently shown images
+        self._ready = None  # (key, preloaded image)
+        self._fetch_lock = threading.Lock()
+        load_css()
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path(
+            "/moe/nyarchlinux/catgirldownloader/icons")
+        self.back_button.connect("clicked", lambda _: self.step(-1))
+        self.forward_button.connect("clicked", lambda _: self.step(1))
         self.tags_popover = None
         self.tags_button.connect("clicked", self.on_tags_clicked)
 
@@ -303,10 +288,12 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         self.async_reloadimage()
 
     def _update_stats(self):
+        self.stats_menu.remove_all()
+        if not self.settings.get_preference("show_stats"):
+            return
         split = Gio.Menu()
         split.append(f"SFW: {self.stats.sfw}", None)
         split.append(f"NSFW: {self.stats.nsfw}", None)
-        self.stats_menu.remove_all()
         self.stats_menu.append_submenu(f"Images seen: {self.stats.sfw + self.stats.nsfw}", split)
 
     def _scale(self):
@@ -320,8 +307,8 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         """Always fit the window. Small images grow only if the user wants that."""
         enlarge = bool(self.settings.get_preference("enlarge_small"))
         self.image.set_content_fit(Gtk.ContentFit.CONTAIN if enlarge else Gtk.ContentFit.SCALE_DOWN)
-        if self.texture:
-            self.image.set_paintable(SharpPaintable(self.texture, self._scale()))
+        if self.pixbuf:
+            self.image.set_paintable(SharpPaintable(self.pixbuf, self._scale()))
 
     def on_tags_clicked(self, button):
         preset = self.presets.get(self.selected_id)
@@ -351,8 +338,13 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
     def _start_loading(self):
         self._is_loading = True
         self._cancel_auto_reload()
-        self.spinner.set_visible(True)
-        self.spinner.start()
+        self.refresh_button.add_css_class("cg-spin")
+
+    def _finish_loading(self):
+        self.refresh_button.remove_css_class("cg-spin")
+        self._is_loading = False
+        if self.auto_reload_switch.get_active():
+            self._schedule_next_auto_reload()
 
     def show_bookmark(self, entry):
         if self._is_loading:
@@ -360,13 +352,17 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         self._start_loading()
         api = self.downloaders.get(entry["source"]) or self.downloaders.get(entry.get("type")) \
             or self.downloaders["catgirl"]
-        load_image_with_callback(
-            entry["url"],
-            lambda loader, data: self._on_image_loaded(
-                loader, data, entry.get("info"), entry["source"], entry["url"], fetched=False),
-            self._on_image_error,
-            api.get_request_headers(),
-        )
+
+        def work():
+            try:
+                shot = self._download(entry["source"], entry["url"], entry.get("info"), api)
+                shot["type"] = entry.get("type", shot["type"])
+            except Exception as error:
+                GLib.idle_add(self._on_image_error, error)
+                return
+            GLib.idle_add(self._show_new, shot, False)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def on_bookmark_clicked(self, button=None):
         if not self.current:
@@ -384,7 +380,7 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
 
     def update_bookmark_button(self):
         saved = bool(self.current) and self.bookmarks.has(self.current["url"])
-        self.bookmark_button.set_label("★" if saved else "☆")
+        self.bookmark_button.set_icon_name("cg-star-filled-symbolic" if saved else "cg-star-symbolic")
         self.bookmark_button.set_tooltip_text("Remove bookmark" if saved else "Bookmark")
 
     def _get_auto_reload_enabled(self) -> bool:
@@ -452,106 +448,109 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         self.async_reloadimage()
         return False
 
+    # Loading. One worker fetches at a time, so a preloaded image is never raced.
     def async_reloadimage(self, az=None):
-        """Call the function to load the image on another thread
-        """
         if self._is_loading:
             return
         self._start_loading()
-
-        source_id = None
         item = self.source_selector.get_selected_item()
-        if item:
-            source_id = item.id
+        source_id = item.id if item and item.id in self.downloaders else next(iter(self.downloaders))
+        threading.Thread(target=self._load_thread, args=[source_id], daemon=True).start()
 
-        if not source_id:
-            # Fallback if no selection
-            if self.source_store.get_n_items() > 0:
-                source_id = self.source_store.get_item(0).id
-        
-        # Should not happen if store populated, but handle safely
-        if not source_id and self.downloaders:
-             source_id = next(iter(self.downloaders))
+    def _key(self, source_id):
+        """Everything that decides which images a source returns."""
+        return (source_id, getattr(self.downloaders.get(source_id), "tags", None),
+                self.settings.get_preference("nsfw_mode"),
+                bool(self.settings.get_preference("anti_repeat")))
 
-        t = threading.Thread(target=self._fetch_url_thread, args=[source_id], daemon=True)
-        t.start()
-
-    def _fetch_url_thread(self, source_id=None):
+    def _load_thread(self, source_id):
+        key = self._key(source_id)
         try:
-            if not source_id:
-                source_id = next(iter(self.downloaders))
+            with self._fetch_lock:
+                ready, self._ready = self._ready, None
+                shot = ready[1] if ready and ready[0] == key else self._fetch(source_id)
+        except Exception as error:
+            message = str(error) if isinstance(error, LoadError) else "Could not load the image"
+            GLib.idle_add(self._on_image_error, error, message)
+            return
+        url = shot["url"]
+        GLib.idle_add(self._show_new, shot)
+        if self.settings.get_preference("preload") is False:
+            return
+        try:  # fetch the next one now, so the next reload is instant
+            with self._fetch_lock:
+                if not self._ready or self._ready[0] != key:
+                    self._ready = (key, self._fetch(source_id, avoid=url))
+        except Exception as error:
+            print(f"Preload failed: {type(error).__name__}")
 
-            ct = self.downloaders.get(source_id)
-            if not ct:
-                ct = self.downloaders[next(iter(self.downloaders))]
-                
-            nsfw_mode_setting = self.settings.get_preference("nsfw_mode")
-            anti_repeat = bool(self.settings.get_preference("anti_repeat"))
-            ct.skip = self.history.seen if anti_repeat else (lambda url: False)
-            for _ in range(5 if anti_repeat else 1):
-                url = ct.get_image_url(nsfw_mode_setting) if nsfw_mode_setting is not None else ct.get_image_url()
-                if not url or not ct.skip(url):
-                    break
-            if url and ct.skip(url):
-                GLib.idle_add(self._toast, "No new image found, showing a repeat")
-            info = getattr(ct, "info", None)
-            
-            if url:
-                load_image_with_callback(
-                    url, 
-                    lambda loader, data: self._on_image_loaded(loader, data, info, source_id, url), 
-                    self._on_image_error,
-                    ct.get_request_headers(),
-                )
-            else:
-                 message = getattr(ct, "error", None) or "Could not retrieve image URL"
-                 GLib.idle_add(self._on_image_error, Exception(message), message)
-        except Exception as e:
-            print(f"Error fetching URL: {e}")
-            GLib.idle_add(self._on_image_error, e)
+    def _fetch(self, source_id, avoid=None):
+        api = self.downloaders.get(source_id) or next(iter(self.downloaders.values()))
+        nsfw_mode = self.settings.get_preference("nsfw_mode")
+        anti_repeat = bool(self.settings.get_preference("anti_repeat"))
+        api.skip = lambda url: url == avoid or (anti_repeat and self.history.seen(url))
+        for _ in range(5 if anti_repeat else 1):
+            url = api.get_image_url(nsfw_mode) if nsfw_mode is not None else api.get_image_url()
+            if not url or not api.skip(url):
+                break
+        if not url:
+            raise LoadError(getattr(api, "error", None) or "Could not retrieve image URL")
+        shot = self._download(source_id, url, getattr(api, "info", None), api)
+        shot["repeat"] = anti_repeat and self.history.seen(url)
+        return shot
 
-    def _on_image_loaded(self, loader, content, info, source_id, url, fetched=True):
+    def _download(self, source_id, url, info, api):
+        """Get the original file and decode it, on the worker thread."""
+        response = session.get(url, headers=api.get_request_headers(), timeout=60)
+        response.raise_for_status()
+        preset = self.presets.get(source_id)
+        pixbuf, extension = decode(response.content)
+        return {"source": source_id, "type": preset["type"] if preset else source_id, "url": url,
+                "info": info, "data": response.content, "pixbuf": pixbuf, "extension": extension}
+
+    def _show_new(self, shot, counted=True):
         try:
-            preset = self.presets.get(source_id)
-            kind = preset["type"] if preset else source_id
-            if fetched:
-                self.stats.add(extras.is_nsfw(kind, info))
-                self.history.add(url)
-                self._update_stats()
-            self.current = {"source": source_id, "type": kind, "url": url, "info": info}
-            self.update_bookmark_button()
-            self.info = info
-            self.imagecontent = content
-            
-            # Loader is already closed and should have pixbuf
-            pixbuf = loader.get_pixbuf()
-            self.texture = Gdk.Texture.new_for_pixbuf(pixbuf)
-            self.apply_image_size()
-            self.image.set_tooltip_text(
-                f"{pixbuf.get_width()} × {pixbuf.get_height()} px, {len(content) // 1024} KB")
-            
-            image_format = loader.get_format()
-            if image_format and image_format.extensions:
-                self.image_extension = image_format.extensions[0]
-                
-            self.image.set_visible(True)
-        except Exception as e:
-            print(f"Error displaying image: {e}")
+            if counted:
+                if self.settings.get_preference("show_stats"):
+                    self.stats.add(extras.is_nsfw(shot["type"], shot["info"]))
+                    self._update_stats()
+                self.history.add(shot["url"])
+            pixbuf = shot.pop("pixbuf")  # history keeps only the small file bytes
+            self.views = (self.views + [shot])[-6:]  # the current image and five before it
+            self.position = len(self.views) - 1
+            self._display(shot, pixbuf)
+            if shot.pop("repeat", False):
+                self._toast("No new image found, showing a repeat")
         finally:
             self._finish_loading()
-            
-    def _on_image_error(self, error, message="Could not load the image"):
-        print(f"Image loading error: {error}")
-        toast = Adw.Toast.new(GLib.markup_escape_text(message))
-        self.toast_overlay.add_toast(toast)
-        self._finish_loading()
+        return False
 
-    def _finish_loading(self):
-        self.spinner.stop()
-        self.spinner.set_visible(False)
-        self._is_loading = False
-        if self.auto_reload_switch.get_active():
-            self._schedule_next_auto_reload()
+    def _display(self, shot, pixbuf):
+        self.current = {k: shot[k] for k in ("source", "type", "url", "info")}
+        self.info, self.imagecontent = shot["info"], shot["data"]
+        self.image_extension, self.pixbuf = shot["extension"], pixbuf
+        self.apply_image_size()
+        self.image.set_tooltip_text(
+            f"{pixbuf.get_width()} × {pixbuf.get_height()} px, {len(shot['data']) // 1024} KB")
+        self.image.set_visible(True)
+        self.update_bookmark_button()
+        self.back_button.set_sensitive(self.position > 0)
+        self.forward_button.set_sensitive(self.position < len(self.views) - 1)
+
+    def step(self, delta):
+        """Move through the recently shown images."""
+        target = self.position + delta
+        if self._is_loading or not 0 <= target < len(self.views):
+            return
+        self.position = target
+        shot = self.views[target]
+        self._display(shot, decode(shot["data"])[0])
+        self._schedule_next_auto_reload()
+
+    def _on_image_error(self, error, message="Could not load the image"):
+        print(f"Image loading error: {type(error).__name__}: {message}")
+        self.toast_overlay.add_toast(Adw.Toast.new(GLib.markup_escape_text(message)))
+        self._finish_loading()
 
     def _toast(self, message):
         self.toast_overlay.add_toast(Adw.Toast.new(GLib.markup_escape_text(message)))

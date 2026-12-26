@@ -13,22 +13,24 @@ Close any open Catgirl Downloader, then start it from the app menu.
 The installer puts the app in `~/.local`. Your pacman package `catgirldownloader` stays untouched. Remove this copy with `python compiler.py uninstall`.
 
 ## Using it
-The window looks like the original. Reload, Download and Bookmark sit together on the left. Everything else is in the menu (top right).
+Left: back, forward, reload, download, bookmark. Right: tags (magnifier) and the menu.
 
 - **Sources:** open the list in the middle. "Add custom source" adds your own. The pen edits any entry. "Reset to default" restores a built-in one, "Delete" removes yours.
 - **Source types:** Danbooru and Gelbooru take tags. Catgirl and Waifu take optional tags. Kitsune takes a category. Custom URL takes a link that returns an image or JSON with image links. The app applies your NSFW setting to a custom link only when the reply reports a rating.
-- **Tags:** separate with commas. `1girl, hatsune miku` becomes `1girl hatsune_miku`. `-tag` excludes, `~tag` means "either". Click a tag to edit it, drag it or press Ctrl+arrows to reorder. Autocomplete and corrections use real Danbooru data. Nothing changes until you click.
+- **Tags:** the magnifier opens the tag editor. Separate tags with commas. `1girl, hatsune miku` becomes `1girl hatsune_miku`. `-tag` excludes, `~tag` means "either". Click a tag to edit it, drag it or press Ctrl+arrows to reorder. Nothing changes until you click.
+- **Suggestions:** Danbooru and Gelbooru use Danbooru tag data. Waifu uses its tag list, Kitsune its categories. Catgirl uses Danbooru names, which nekos.moe may not have. Press Tab or click.
 - **More than 2 Danbooru tags:** the app sends the 2 rarest and filters the rest on your computer.
 - **Gelbooru:** needs your user ID and API key (gelbooru.com, My Account, Options).
-- **Image view:** the app loads the full image and fits it to the window. No scrolling. Smooth downscaling keeps lines clean. Small images stay at their own size unless you enable enlarging in Preferences. Hover to see the resolution.
-- **Tags button:** next to the menu. It opens the tag editor for Danbooru and Gelbooru, or the source editor for the others.
-- **Download:** one click saves to your folder (Preferences). Name files by image name, a custom name or random.
+- **Image view:** the app loads the original file and fits it to the window. No scrolling. It resamples again when you resize. Hover to see the resolution.
+- **Speed:** connections stay open, one search serves up to 10 images and the next image preloads. Turn preloading off in Settings to save data.
+- **History:** the arrows (Alt+Left, Alt+Right) go through the current image and the 5 before it.
+- **Download:** one click saves to your folder (Settings). Name files by image name, a custom name or random.
 - **Bookmarks:** the star saves a link without downloading (Ctrl+D). List: menu or Ctrl+B.
-- **Stats:** menu, "Images seen", shows SFW and NSFW counts.
-- **Anti-repeat:** Preferences switch. Remembers the last 3000 images.
+- **Image counter:** off by default. Turn on "Count images seen" in Settings, then open the menu.
+- **Anti-repeat:** Settings switch. Remembers the last 3000 images.
 
 ## Settings
-Preferences holds the NSFW mode, save folder, file names and accounts. Data lives in `~/.config/catgirldownloader/`: `config.json` (readable only by you), `presets.json`, `bookmarks.json`, `stats.json`, `history.json`. Updates never touch this folder. You can also set `DANBOORU_LOGIN` with `DANBOORU_API_KEY`, or `GELBOORU_USER_ID` with `GELBOORU_API_KEY`.
+Settings holds the NSFW mode, save folder, file names and accounts. Data lives in `~/.config/catgirldownloader/`: `config.json` (readable only by you), `presets.json`, `bookmarks.json`, `stats.json`, `history.json`. Updates never touch this folder. You can also set `DANBOORU_LOGIN` with `DANBOORU_API_KEY`, or `GELBOORU_USER_ID` with `GELBOORU_API_KEY`.
 
 ## Updates
 Menu, Check for Updates. It reads your GitHub Releases, verifies SHA-256, file hashes and Python syntax, then switches versions. Restart the app. "Restore previous" or `catgirldownloader --rollback` goes back. Two failed starts restore the old version automatically.

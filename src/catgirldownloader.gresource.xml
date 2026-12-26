@@ -3,5 +3,7 @@
   <gresource prefix="/moe/nyarchlinux/catgirldownloader">
     <file preprocess="xml-stripblanks">../data/ui/window.ui</file>
     <file preprocess="xml-stripblanks">../data/ui/preferences.ui</file>
+    <file alias="icons/scalable/actions/cg-star-symbolic.svg">../data/icons/cg-star-symbolic.svg</file>
+    <file alias="icons/scalable/actions/cg-star-filled-symbolic.svg">../data/icons/cg-star-filled-symbolic.svg</file>
   </gresource>
 </gresources>

@@ -18,6 +18,8 @@ CSS = """
 .tag-cat-3 { color: @purple_2; }
 .tag-cat-4 { color: @success_color; }
 .tag-cat-5 { color: @warning_color; }
+.cg-spin image { animation: cg-turn 0.8s linear infinite; }
+@keyframes cg-turn { to { -gtk-icon-transform: rotate(1turn); } }
 """
 
 
@@ -85,7 +87,7 @@ def _wrap_box():
 _css_loaded = []
 
 
-def _load_css():
+def load_css():
     if _css_loaded:
         return
     _css_loaded.append(True)
@@ -101,7 +103,7 @@ def _load_css():
 class TagEditor(Gtk.Box):
     def __init__(self, client, tags, on_change, on_search, action="Search"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        _load_css()
+        load_css()
         self.add_css_class("tag-editor")
         self.client, self.on_change, self.on_search = client, on_change, on_search
         self.tags = list(tags)
