@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="CatgirldownloaderWindow" parent="AdwApplicationWindow">
+    <property name="default-width">700</property>
+    <property name="default-height">500</property>
+    <child>
+      <object class="AdwToastOverlay" id="toast_overlay">
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkHeaderBar" id="header_bar">
+                <child type="start">
+                  <object class="GtkButton" id="refresh_button">
+                    <property name="icon-name">view-refresh-symbolic</property>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkSpinner" id="spinner">
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <property name="valign">center</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Auto reload</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSwitch" id="auto_reload_switch">
+                        <property name="valign">center</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkToggleButton" id="tags_button">
+                    <property name="icon-name">edit-find-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Danbooru tags</property>
+                    <property name="visible">False</property>
+                  </object>
+                </child>
+                <child type="title">
+                  <object class="GtkDropDown" id="source_selector">
+                    <property name="visible">True</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkButton" id="savebutton">
+                    <property name="icon-name">folder-download-symbolic</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkButton" id="bookmark_button">
+                    <property name="label">☆</property>
+                    <property name="tooltip-text" translatable="yes">Bookmark</property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton" id="stats_button">
+                    <property name="tooltip-text" translatable="yes">Images seen</property>
+                    <property name="popover">
+                      <object class="GtkPopover">
+                        <child>
+                          <object class="GtkLabel" id="stats_label">
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton">
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="menu-model">primary_menu</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkRevealer" id="tag_revealer"/>
+            </child>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <child>
+                  <object class="GtkPicture" id="image">
+                    <property name="visible">false</property>
+                    <property name="content-fit">contain</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Bookmarks</attribute>
+        <attribute name="action">app.bookmarks</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Check for _Updates</attribute>
+        <attribute name="action">app.update</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_About Art</attribute>
+        <attribute name="action">app.show-art-about</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Preferences</attribute>
+        <attribute name="action">app.preferences</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_About CatgirlDownloader</attribute>
+        <attribute name="action">app.about</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>

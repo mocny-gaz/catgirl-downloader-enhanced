@@ -1,0 +1,27 @@
+# Handoff (2026-12-24)
+
+## Goal
+Enhanced Nyarch Catgirl Downloader for a user on the newest Nyarch (pacman package `catgirldownloader` from nyarch-repo). Delivered first as a full repository zip. Every later change is a unified Git patch in `patches/`, naming its base commit, with tests.
+
+## User rules
+- Be efficient with usage. Keep own scripts lean.
+- Simple language, short sentences, no em dashes.
+- Publishing auth: gh session, then GH_TOKEN, then GITHUB_TOKEN. Never hardcode keys.
+- The Danbooru API key is not in this repo. Put it only in a private handoff file outside the repo, and only when the user says they move to another chat.
+- The user creates the GitHub repository after this zip and will tell its name.
+- Updates come from GitHub Releases. No signatures required.
+
+## State
+Done: tag editor, autocomplete, corrections, client filtering past the 2 tag limit, Gelbooru, original size, one click save, bookmarks, stats, anti-repeat, updater with rollback, compiler.py, tests.
+
+Verified on Ubuntu 24.04 (GTK 4.14, libadwaita 1.5, Python 3.12, Xvfb) against a local fake server: build, user install, tag flow, save, bookmark, Gelbooru fetch, preferences, update dialog, unit tests.
+
+Not verified: live Danbooru, Gelbooru and GitHub APIs; a real Nyarch desktop; `install.sh` with pacman; `publish` uploading; drag and drop by hand.
+
+## Map
+- `src/tags.py` parsing, query plan, filters. `src/danbooru_api.py` API and corrections.
+- `src/tageditor.py`, `src/bookmarks*.py`, `src/extras.py`, `src/gelbooru.py`, `src/danbooru.py`.
+- `src/updater.py`, `src/updatedialog.py`, `packaging/launcher.py`, `compiler.py`.
+
+## Next
+Get feedback from the real desktop. Set the repository name (or rely on the origin remote).
