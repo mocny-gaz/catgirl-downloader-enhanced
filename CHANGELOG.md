@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+- Left and Right arrows browse images and bookmarks.
+- Anti-repeat also catches re-uploaded and resized copies, identical files and post variants.
+- Gelbooru works without a key through Safebooru (SFW).
+- Tag suggestions appear at once from a saved tag list and work offline.
+
 ## 1.1.0
 - Fixed Danbooru error 422 on searches with two tags.
 - Faster loading: reused connections, smaller replies, batches and preloading.

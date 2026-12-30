@@ -6,7 +6,7 @@ from gi.repository import Gdk, GLib, GObject, Gtk
 from . import tags as taglib
 from .danbooru_api import ApiError
 
-DEBOUNCE_MS = 250
+DEBOUNCE_MS = 120
 CSS = """
 .tag-editor { padding: 6px 12px; }
 .tag-chip { border-radius: 99px; background: alpha(currentColor, .08); }
@@ -141,6 +141,13 @@ class TagEditor(Gtk.Box):
         keys.connect("key-pressed", self._on_key)
         self.entry.add_controller(keys)
         self.render()
+        threading.Thread(target=self._warm, daemon=True).start()
+
+    def _warm(self):
+        try:
+            self.client.warm()
+        except ApiError:
+            pass  # suggestions still try the network when you type
 
     # Tag list actions
     def add(self, new):
@@ -315,6 +322,7 @@ class TagEditor(Gtk.Box):
         if len(name) < 2 or taglib.is_metatag(name):
             self.hide_suggestions()
             return
+        self.show_suggestions(self._request, prefix, self.client.instant(name), "")  # no waiting
         self._timer = GLib.timeout_add(DEBOUNCE_MS, self._fetch, name, prefix, self._request)
 
     def _fetch(self, name, prefix, request):
@@ -331,6 +339,11 @@ class TagEditor(Gtk.Box):
 
     def show_suggestions(self, request, prefix, rows, error):
         if request != self._request:
+            return False
+        if self.rows and (error or self.selected >= 0):  # keep what is shown or being chosen
+            if error:
+                self._note = error + " Showing saved suggestions."
+                self.render()
             return False
         self.hide_suggestions()
         self.rows, self.prefix = rows, prefix

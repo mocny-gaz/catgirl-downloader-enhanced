@@ -20,14 +20,15 @@ Left: back, forward, reload, download, bookmark. Right: tags (magnifier) and the
 - **Tags:** the magnifier opens the tag editor. Separate tags with commas. `1girl, hatsune miku` becomes `1girl hatsune_miku`. `-tag` excludes, `~tag` means "either". Click a tag to edit it, drag it or press Ctrl+arrows to reorder. Nothing changes until you click.
 - **Suggestions:** Danbooru and Gelbooru use Danbooru tag data. Waifu uses its tag list, Kitsune its categories. Catgirl uses Danbooru names, which nekos.moe may not have. Press Tab or click.
 - **More than 2 Danbooru tags:** the app sends the 2 rarest and filters the rest on your computer.
-- **Gelbooru:** needs your user ID and API key (gelbooru.com, My Account, Options).
+- **Gelbooru:** its API needs your user ID and API key (gelbooru.com, My Account, Options). Without them the source uses Safebooru: same tag style, safe images only.
 - **Image view:** the app loads the original file and fits it to the window. No scrolling. It resamples again when you resize. Hover to see the resolution.
+- **Fast suggestions:** tags are saved in `~/.cache/catgirldownloader/tags.json`, so suggestions appear at once and work offline.
 - **Speed:** connections stay open, one search serves up to 10 images and the next image preloads. Turn preloading off in Settings to save data.
-- **History:** the arrows (Alt+Left, Alt+Right) go through the current image and the 5 before it.
+- **History:** the buttons or the Left and Right keys go through the current image and the 5 before it. Right on the newest image loads a new one.
 - **Download:** one click saves to your folder (Settings). Name files by image name, a custom name or random.
-- **Bookmarks:** the star saves a link without downloading (Ctrl+D). List: menu or Ctrl+B.
+- **Bookmarks:** the star saves a link without downloading (Ctrl+D). List: menu or Ctrl+B. Choose with Up and Down, press Enter, then browse with Left and Right. Esc goes back.
 - **Image counter:** off by default. Turn on "Count images seen" in Settings, then open the menu.
-- **Anti-repeat:** Settings switch. Remembers the last 3000 images.
+- **Anti-repeat:** Settings switch. Remembers the last 3000 images, including re-uploaded or resized copies, identical files and variants of one post.
 
 ## Settings
 Settings holds the NSFW mode, save folder, file names and accounts. Data lives in `~/.config/catgirldownloader/`: `config.json` (readable only by you), `presets.json`, `bookmarks.json`, `stats.json`, `history.json`. Updates never touch this folder. You can also set `DANBOORU_LOGIN` with `DANBOORU_API_KEY`, or `GELBOORU_USER_ID` with `GELBOORU_API_KEY`.

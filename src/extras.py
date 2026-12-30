@@ -51,27 +51,44 @@ class Stats:
 
 
 class History:
-    """The last LIMIT images as short hashes: about 45 KB on disk, constant time lookups."""
+    """Recently shown images: address, file hash, parent post and a picture fingerprint.
+
+    About 300 KB on disk. A lookup takes a few milliseconds."""
     LIMIT = 3000
+    NEAR = 14  # of 256 fingerprint bits may differ between two copies of one picture
 
     def __init__(self, directory):
         self.path = os.path.join(directory, "history.json")
-        self.items = dict.fromkeys(_read(self.path, []))
+        data = _read(self.path, {}) or {"keys": _read(self.path, [])}  # 1.1.0 stored a list
+        self.keys = dict.fromkeys(data.get("keys", []))
+        self.prints = [int(p, 16) for p in data.get("prints", [])]
 
     @staticmethod
-    def _key(url):
-        return hashlib.blake2b(url.encode(), digest_size=6).hexdigest()
+    def keys_of(url, info=None):
+        post = info if isinstance(info, dict) else {}
+        names = [url]
+        if post.get("md5") or post.get("hash"):
+            names.append(f"md5:{post.get('md5') or post.get('hash')}")
+        if post.get("id"):  # a parent and its variants count as one picture
+            names.append(f"post:{post.get('site')}:{post.get('parent_id') or post['id']}")
+        return [hashlib.blake2b(n.encode(), digest_size=6).hexdigest() for n in names]
 
-    def seen(self, url):
-        return self._key(url) in self.items
+    def seen(self, keys):
+        return any(key in self.keys for key in keys)
 
-    def add(self, url):
-        key = self._key(url)
-        self.items.pop(key, None)
-        self.items[key] = None
-        while len(self.items) > self.LIMIT:
-            del self.items[next(iter(self.items))]
-        _write(self.path, list(self.items))
+    def similar(self, fingerprint):
+        return fingerprint is not None and any(
+            bin(fingerprint ^ other).count("1") <= self.NEAR for other in self.prints)
+
+    def add(self, keys, fingerprint=None):
+        for key in keys:
+            self.keys.pop(key, None)
+            self.keys[key] = None
+        while len(self.keys) > 3 * self.LIMIT:
+            del self.keys[next(iter(self.keys))]
+        if fingerprint is not None and fingerprint not in self.prints:
+            self.prints = (self.prints + [fingerprint])[-self.LIMIT:]
+        _write(self.path, {"keys": list(self.keys), "prints": [f"{p:x}" for p in self.prints]})
 
 
 def file_name(url, mode, custom, extension):

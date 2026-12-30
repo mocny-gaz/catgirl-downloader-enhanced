@@ -19,6 +19,7 @@
 
 import os
 import threading
+from collections import OrderedDict
 from gi.repository import Gtk, Adw, Gdk, GdkPixbuf, GLib, Gio, GObject
 
 from .catgirl import CatgirlDownloaderAPI
@@ -32,7 +33,7 @@ from . import extras
 from .presets import BOORUS, Presets
 from .presetwindow import open_preset_editor
 from .custom import CustomDownloaderAPI
-from .imageview import SharpPaintable
+from .imageview import SharpPaintable, fingerprint
 from .tageditor import TagEditor, load_css
 from .net import session
 from . import tags as taglib
@@ -98,6 +99,13 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         self.views, self.position = [], -1  # recently shown images
         self._ready = None  # (key, preloaded image)
         self._fetch_lock = threading.Lock()
+        self.browsing, self.marks = None, []  # position while flipping through bookmarks
+        self._files = OrderedDict()  # url -> bytes of recent and preloaded bookmark images
+        self._hint = None
+        self._files_lock = threading.Lock()
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_key)
+        self.add_controller(keys)
         load_css()
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path(
             "/moe/nyarchlinux/catgirldownloader/icons")
@@ -343,15 +351,73 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
     def _finish_loading(self):
         self.refresh_button.remove_css_class("cg-spin")
         self._is_loading = False
-        if self.auto_reload_switch.get_active():
+        if self.auto_reload_switch.get_active() and self.browsing is None:
             self._schedule_next_auto_reload()
 
+    # Arrow keys and bookmarks
+    def _on_key(self, _controller, key, _code, state):
+        modifiers = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK
+        focus = self.get_focus()
+        if state & modifiers or isinstance(focus, Gtk.Editable) \
+                or (focus and focus.get_ancestor(Gtk.Popover)):
+            return False
+        if key == Gdk.KEY_Left:
+            self.step(-1)
+        elif key == Gdk.KEY_Right:
+            if self.browsing is None and self.position == len(self.views) - 1:
+                self.async_reloadimage()  # past the newest image: get a new one
+            else:
+                self.step(1)
+        elif key == Gdk.KEY_Escape and self.browsing is not None:
+            self.leave_bookmarks()
+        else:
+            return False
+        return True
+
     def show_bookmark(self, entry):
+        """Open a bookmark. The arrows then move through all of them."""
         if self._is_loading:
             return
-        self._start_loading()
-        api = self.downloaders.get(entry["source"]) or self.downloaders.get(entry.get("type")) \
+        self.marks = self.bookmarks.all()[::-1]  # same order as the list
+        self.browsing = next((i for i, e in enumerate(self.marks) if e["url"] == entry["url"]), None)
+        if self.browsing is not None:
+            self._load_bookmark(1)
+
+    def leave_bookmarks(self):
+        self.browsing = None
+        if self.views and not self._is_loading:
+            shot = self.views[self.position]
+            self._display(shot, decode(shot["data"])[0])
+            self._schedule_next_auto_reload()
+
+    def _api_for(self, entry):
+        return self.downloaders.get(entry["source"]) or self.downloaders.get(entry.get("type")) \
             or self.downloaders["catgirl"]
+
+    def _file(self, url, api):
+        """The original file, from the small memory cache when possible."""
+        data = self._files.get(url)
+        if data is None:
+            response = session.get(url, headers=api.get_request_headers(), timeout=60)
+            response.raise_for_status()
+            data = response.content
+        with self._files_lock:  # two threads can load at once
+            self._files[url] = data
+            self._files.move_to_end(url)
+            while len(self._files) > 8:
+                self._files.popitem(last=False)
+        return data
+
+    def _load_bookmark(self, direction):
+        self._start_loading()
+        entry = self.marks[self.browsing]
+        following = self.marks[(self.browsing + direction) % len(self.marks)]
+        hint = f"Bookmark {self.browsing + 1} of {len(self.marks)}. Arrows browse, Esc leaves."
+        if self._hint:
+            self._hint.dismiss()
+        self._hint = Adw.Toast(title=hint, timeout=2)
+        self.toast_overlay.add_toast(self._hint)
+        api, next_api = self._api_for(entry), self._api_for(following)
 
         def work():
             try:
@@ -360,9 +426,21 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
             except Exception as error:
                 GLib.idle_add(self._on_image_error, error)
                 return
-            GLib.idle_add(self._show_new, shot, False)
+            GLib.idle_add(self._show_bookmarked, shot)
+            try:
+                self._file(following["url"], next_api)  # ready for the next key press
+            except Exception as error:
+                print(f"Preload failed: {type(error).__name__}")
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _show_bookmarked(self, shot):
+        try:
+            if self.browsing is not None:  # Esc may have been pressed meanwhile
+                self._display(shot, shot.pop("pixbuf"))
+        finally:
+            self._finish_loading()
+        return False
 
     def on_bookmark_clicked(self, button=None):
         if not self.current:
@@ -452,6 +530,7 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
     def async_reloadimage(self, az=None):
         if self._is_loading:
             return
+        self.browsing = None
         self._start_loading()
         item = self.source_selector.get_selected_item()
         source_id = item.id if item and item.id in self.downloaders else next(iter(self.downloaders))
@@ -473,14 +552,14 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
             message = str(error) if isinstance(error, LoadError) else "Could not load the image"
             GLib.idle_add(self._on_image_error, error, message)
             return
-        url = shot["url"]
+        current = {"keys": self.history.keys_of(shot["url"], shot["info"]), "print": shot["print"]}
         GLib.idle_add(self._show_new, shot)
         if self.settings.get_preference("preload") is False:
             return
         try:  # fetch the next one now, so the next reload is instant
             with self._fetch_lock:
                 if not self._ready or self._ready[0] != key:
-                    self._ready = (key, self._fetch(source_id, avoid=url))
+                    self._ready = (key, self._fetch(source_id, avoid=current))
         except Exception as error:
             print(f"Preload failed: {type(error).__name__}")
 
@@ -488,33 +567,48 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
         api = self.downloaders.get(source_id) or next(iter(self.downloaders.values()))
         nsfw_mode = self.settings.get_preference("nsfw_mode")
         anti_repeat = bool(self.settings.get_preference("anti_repeat"))
-        api.skip = lambda url: url == avoid or (anti_repeat and self.history.seen(url))
-        for _ in range(5 if anti_repeat else 1):
-            url = api.get_image_url(nsfw_mode) if nsfw_mode is not None else api.get_image_url()
-            if not url or not api.skip(url):
+        avoid = avoid or {"keys": [], "print": None}  # the image on screen
+
+        def skip(url, post=None):
+            keys = self.history.keys_of(url, post)
+            return bool(set(keys) & set(avoid["keys"])) or (anti_repeat and self.history.seen(keys))
+
+        api.skip = skip
+        shot, tried = None, set()
+        for _ in range(4 if anti_repeat else 1):  # downloads, to catch re-uploaded copies
+            for _ in range(6 if anti_repeat else 2):  # cheap tries on address and post data
+                url = api.get_image_url(nsfw_mode) if nsfw_mode is not None else api.get_image_url()
+                info = getattr(api, "info", None)
+                if not url or not skip(url, info):
+                    break
+            if not url or url in tried:  # the source has nothing else
                 break
-        if not url:
+            tried.add(url)
+            shot = self._download(source_id, url, info, api)
+            same = avoid["print"] is not None and shot["print"] is not None \
+                and bin(avoid["print"] ^ shot["print"]).count("1") <= self.history.NEAR
+            shot["repeat"] = anti_repeat and (skip(url, info) or same or self.history.similar(shot["print"]))
+            if not shot["repeat"]:
+                break
+        if not shot:
             raise LoadError(getattr(api, "error", None) or "Could not retrieve image URL")
-        shot = self._download(source_id, url, getattr(api, "info", None), api)
-        shot["repeat"] = anti_repeat and self.history.seen(url)
         return shot
 
     def _download(self, source_id, url, info, api):
         """Get the original file and decode it, on the worker thread."""
-        response = session.get(url, headers=api.get_request_headers(), timeout=60)
-        response.raise_for_status()
+        data = self._file(url, api)
         preset = self.presets.get(source_id)
-        pixbuf, extension = decode(response.content)
+        pixbuf, extension = decode(data)
         return {"source": source_id, "type": preset["type"] if preset else source_id, "url": url,
-                "info": info, "data": response.content, "pixbuf": pixbuf, "extension": extension}
+                "info": info, "data": data, "pixbuf": pixbuf, "extension": extension,
+                "print": fingerprint(pixbuf)}
 
-    def _show_new(self, shot, counted=True):
+    def _show_new(self, shot):
         try:
-            if counted:
-                if self.settings.get_preference("show_stats"):
-                    self.stats.add(extras.is_nsfw(shot["type"], shot["info"]))
-                    self._update_stats()
-                self.history.add(shot["url"])
+            if self.settings.get_preference("show_stats"):
+                self.stats.add(extras.is_nsfw(shot["type"], shot["info"]))
+                self._update_stats()
+            self.history.add(self.history.keys_of(shot["url"], shot["info"]), shot["print"])
             pixbuf = shot.pop("pixbuf")  # history keeps only the small file bytes
             self.views = (self.views + [shot])[-6:]  # the current image and five before it
             self.position = len(self.views) - 1
@@ -534,13 +628,20 @@ class CatgirldownloaderWindow(Adw.ApplicationWindow):
             f"{pixbuf.get_width()} × {pixbuf.get_height()} px, {len(shot['data']) // 1024} KB")
         self.image.set_visible(True)
         self.update_bookmark_button()
-        self.back_button.set_sensitive(self.position > 0)
-        self.forward_button.set_sensitive(self.position < len(self.views) - 1)
+        marks = self.browsing is not None and len(self.marks) > 1
+        self.back_button.set_sensitive(marks or self.position > 0)
+        self.forward_button.set_sensitive(marks or self.position < len(self.views) - 1)
 
     def step(self, delta):
-        """Move through the recently shown images."""
+        """Move through bookmarks when browsing them, else through recent images."""
+        if self._is_loading:
+            return
+        if self.browsing is not None:
+            self.browsing = (self.browsing + delta) % len(self.marks)
+            self._load_bookmark(delta)
+            return
         target = self.position + delta
-        if self._is_loading or not 0 <= target < len(self.views):
+        if not 0 <= target < len(self.views):
             return
         self.position = target
         shot = self.views[target]

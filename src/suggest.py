@@ -92,7 +92,7 @@ class SuggestEntry(Gtk.Box):
         self.hide_suggestions()
         if self._timer:
             GLib.source_remove(self._timer)
-        self._timer = GLib.timeout_add(200, self._fetch) if self._part() else 0
+        self._timer = GLib.timeout_add(120, self._fetch) if self._part() else 0
 
     def _fetch(self):
         self._timer = 0

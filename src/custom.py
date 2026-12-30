@@ -53,7 +53,7 @@ class CustomDownloaderAPI(BaseDownloaderAPI):
         super().__init__()
         self.tags = ""  # holds the link
         self.error = None
-        self.skip = lambda url: False
+        self.skip = lambda url, post=None: False
 
     def get_image_url(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW):
         self.error, url = None, self.tags.strip()

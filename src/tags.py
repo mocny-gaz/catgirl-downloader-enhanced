@@ -128,7 +128,7 @@ def post_allowed(post, sfw_only):
 
 def pick(posts, skip):
     """A random post, preferring one that `skip` does not reject."""
-    return random.choice([p for p in posts if not skip(p["file_url"])] or posts)
+    return random.choice([p for p in posts if not skip(p["file_url"], p)] or posts)
 
 
 def tags_allowed(names, nsfw):

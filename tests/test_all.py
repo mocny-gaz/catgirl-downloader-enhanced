@@ -19,12 +19,15 @@ from catgirldownloader.bookmarks import Bookmarks  # noqa: E402
 from catgirldownloader.danbooru import DanbooruDownloaderAPI  # noqa: E402
 from catgirldownloader.presets import Presets  # noqa: E402
 from catgirldownloader.danbooru_api import DanbooruClient  # noqa: E402
+from catgirldownloader import gelbooru  # noqa: E402
+from catgirldownloader.tagcache import TagCache  # noqa: E402
+from catgirldownloader.types import NSFWOption  # noqa: E402
 
 
 class FakeDanbooru(DanbooruClient):
     TAGS = {"black_hair": 0, "hatsune_miku": 4, "2girls": 0, "cat_ears": 0, "solo": 0, "1girl": 0}
 
-    def get(self, path, params, ttl=600):
+    def get(self, path, params, ttl=600, urgent=False):
         if path == "/tags.json":
             return [{"name": n, "category": self.TAGS[n], "post_count": 9}
                     for n in params["search[name_comma]"].split(",") if n in self.TAGS]
@@ -69,7 +72,7 @@ class LimitedDanbooru(FakeDanbooru):
     """Applies Danbooru's rule for anonymous accounts: two counted terms."""
     calls = 0
 
-    def get(self, path, params, ttl=600):
+    def get(self, path, params, ttl=600, urgent=False):
         if path != "/posts.json":
             return super().get(path, params, ttl)
         terms = [t for t in params.get("tags", "").split()
@@ -105,6 +108,50 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(extras.Stats(self.dir).nsfw, 1)
         extras.History(self.dir).add("u")
         self.assertTrue(extras.History(self.dir).seen("u"))
+
+    def test_history_catches_copies(self):
+        history = extras.History(self.dir)
+        history.add(history.keys_of("a", {"id": 1, "md5": "x"}), 0b1111_0000_1111)
+        history = extras.History(self.dir)
+        self.assertTrue(history.seen(history.keys_of("b", {"id": 2, "md5": "x"})))  # same file
+        self.assertTrue(history.seen(history.keys_of("c", {"id": 3, "parent_id": 1})))  # variant
+        self.assertFalse(history.seen(history.keys_of("d", {"id": 4})))
+        self.assertTrue(history.similar(0b1111_0000_1100))
+        self.assertFalse(history.similar(int("f" * 40, 16)))
+
+    def test_tag_cache(self):
+        path = os.path.join(self.dir, "sub", "tags.json")
+        cache = TagCache(path)
+        cache.add([{"name": "hatsune_miku", "category": 4, "count": 9}], "hats")
+        cache.save()
+        again = TagCache(path)
+        self.assertEqual([r["name"] for r in again.local("miku")], ["hatsune_miku"])
+        self.assertEqual(again.fresh("hats")[0]["count"], 9)
+
+    def test_gelbooru_without_key_uses_safebooru(self):
+        asked = []
+
+        class Reply:
+            status_code, content = 200, b"x"
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return [{"id": 7, "directory": "12", "image": "a.png", "rating": "safe", "tags": "solo"}]
+
+        def fake_get(url, **options):
+            asked.append(url)
+            return Reply()
+
+        original, gelbooru.session.get = gelbooru.session.get, fake_get
+        self.addCleanup(setattr, gelbooru.session, "get", original)
+        api = gelbooru.GelbooruDownloaderAPI()
+        url = api.get_image_url(NSFWOption.BLOCK_NSFW)
+        self.assertEqual(url, "https://safebooru.org/images/12/a.png", api.error)
+        self.assertTrue(asked[0].startswith("https://safebooru.org/"))
+        self.assertIn("safebooru.org", api.get_link())
+        self.assertIsNone(api.get_image_url(NSFWOption.ONLY_NSFW))
 
     def test_presets(self):
         class Settings:

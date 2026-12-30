@@ -6,19 +6,20 @@ from typing import Optional
 from . import tags as taglib
 from .api_base import BaseDownloaderAPI
 from .danbooru_api import ApiError, DanbooruClient, USER_AGENT
+from .tagcache import shared_cache
 from .types import NSFWOption
 
-FIELDS = "id,file_url,file_ext,rating,tag_string,tag_string_artist"
+FIELDS = "id,parent_id,md5,file_url,file_ext,rating,tag_string,tag_string_artist"
 
 
 class DanbooruDownloaderAPI(BaseDownloaderAPI):
     def __init__(self, settings=None) -> None:
         super().__init__()
         self._settings = settings
-        self.client = DanbooruClient(auth=self._auth)
+        self.client = DanbooruClient(auth=self._auth, cache=shared_cache())
         self.endpoint = self.client.base
         self.error = None
-        self.skip = lambda url: False
+        self.skip = lambda url, post=None: False
         self._pool_key, self._pool = None, []  # matching posts not shown yet
         self.tags = (settings.get_preference("danbooru_tags") if settings else "") or ""
 
@@ -74,6 +75,7 @@ class DanbooruDownloaderAPI(BaseDownloaderAPI):
                 return []
             low = oldest[0]["id"] + 1
             span = low, max(low, newest[0]["id"] + 1)  # the newest id is cached, so clamp
+        seen = []  # used only when everything found was shown before
         for _ in range(tries):
             posts = []
             if cursor:
@@ -83,12 +85,16 @@ class DanbooruDownloaderAPI(BaseDownloaderAPI):
                 posts = self.client.get("/posts.json", params, ttl=0)
             good = [p for p in posts
                     if taglib.post_allowed(p, sfw) and taglib.post_matches(p, local)]
-            if good or not posts:
-                return random.sample(good, min(len(good), 10))
-        return []
+            fresh = [p for p in good if not self.skip(p["file_url"], p)]
+            if fresh:
+                return random.sample(fresh, min(len(fresh), 10))
+            seen = good or seen
+            if not posts:
+                break
+        return random.sample(seen, min(len(seen), 10))
 
     def get_random_post(self, nsfw_mode: NSFWOption = NSFWOption.BLOCK_NSFW,
-                        max_retries: int = 3) -> Optional[dict]:
+                        max_retries: int = 5) -> Optional[dict]:
         self.error = None
         sfw = nsfw_mode in (NSFWOption.BLOCK_NSFW, NSFWOption.BLOCK_NSFW.value)
         try:

@@ -11,7 +11,7 @@ from . import tags as taglib
 from .net import session
 
 DEFAULT_URL = "https://danbooru.donmai.us"
-USER_AGENT = "CatgirlDownloaderEnhanced/1.1 (+https://github.com/mocny-gaz/catgirl-downloader-enhanced)"
+USER_AGENT = "CatgirlDownloaderEnhanced/1.2 (+https://github.com/mocny-gaz/catgirl-downloader-enhanced)"
 
 
 class ApiError(Exception):
@@ -56,7 +56,8 @@ def split_tags(tag, known):
 
 
 class DanbooruClient:
-    def __init__(self, auth=None, base=None, interval=0.2):
+    def __init__(self, auth=None, base=None, interval=0.2, cache=None):
+        self.disk = cache  # TagCache or None
         self.base = (base or os.environ.get("CATGIRL_DANBOORU_URL") or DEFAULT_URL).rstrip("/")
         self.auth = auth or (lambda: None)  # returns (login, api_key) or None
         self.interval = interval  # Danbooru allows bursts, so stay well under 10 requests/s
@@ -64,7 +65,7 @@ class DanbooruClient:
         self._lock = threading.Lock()
         self._next = self._blocked_until = 0.0
 
-    def get(self, path, params, ttl=600):
+    def get(self, path, params, ttl=600, urgent=False):
         auth = self.auth()
         key = (path, tuple(sorted(params.items())), auth)
         with self._lock:
@@ -74,7 +75,7 @@ class DanbooruClient:
             now = time.monotonic()
             if now < self._blocked_until:
                 raise ApiError("Danbooru rate limit reached. Try again in a moment.")
-            wait = max(0.0, self._next - now)
+            wait = 0.0 if urgent else max(0.0, self._next - now)  # typing never queues
             self._next = now + wait + self.interval
         time.sleep(wait)
         try:
@@ -104,13 +105,40 @@ class DanbooruClient:
                     self._cache.popitem(last=False)
         return data
 
+    def instant(self, query):
+        """Matches from the tags already on this computer."""
+        return self.disk.local(query) if self.disk else []
+
+    def warm(self):
+        """Open the connection early. Every two weeks also save the popular tags."""
+        if not self.disk:
+            return
+        if time.time() - self.disk.popular < 14 * 86400:
+            self.get("/tags.json", {"limit": 1, "only": "name"})
+            return
+        for category in (4, 3, 0):  # characters, series, general
+            rows = self.get("/tags.json", {
+                "search[order]": "count", "search[category]": category, "search[hide_empty]": "true",
+                "limit": 1000, "only": "name,category,post_count"}, ttl=0)
+            self.disk.add([{"name": r["name"], "category": r.get("category", 0),
+                            "count": r.get("post_count", 0)} for r in rows])
+        self.disk.popular = time.time()
+        self.disk.save()
+
     def autocomplete(self, query, limit=10):
+        saved = self.disk.fresh(query) if self.disk else None
+        if saved is not None:
+            return saved
         rows = self.get("/autocomplete.json", {
-            "search[query]": query, "search[type]": "tag_query", "limit": limit})
-        return [{"name": r["value"], "category": r.get("category", 0),
-                 "count": r.get("post_count", 0), "alias": r.get("antecedent")}
-                for r in rows
-                if str(r.get("type", "")).startswith("tag") and not taglib.is_blocked(r["value"])]
+            "search[query]": query, "search[type]": "tag_query", "limit": limit}, urgent=True)
+        found = [{"name": r["value"], "category": r.get("category", 0),
+                  "count": r.get("post_count", 0), "alias": r.get("antecedent")}
+                 for r in rows
+                 if str(r.get("type", "")).startswith("tag") and not taglib.is_blocked(r["value"])]
+        if self.disk:
+            self.disk.add(found, query)
+            self.disk.save()
+        return found
 
     def lookup(self, names):
         """Existing, non-empty tags among `names`."""

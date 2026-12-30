@@ -74,7 +74,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
         mode.connect("notify::selected", lambda r, _: self.settings.set_preference(
             "file_name_mode", NAME_MODES[r.get_selected()]))
         view.add(mode)
-        gelbooru = Adw.PreferencesGroup(title="Gelbooru account (required for Gelbooru)")
+        gelbooru = Adw.PreferencesGroup(title="Gelbooru account (optional, without it: Safebooru)")
         for group, key, row in (
                 (view, "file_name_custom", Adw.EntryRow(title="Custom file name")),
                 (gelbooru, "gelbooru_user_id", Adw.EntryRow(title="User ID")),

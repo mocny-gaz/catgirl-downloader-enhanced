@@ -4,6 +4,19 @@ import threading
 from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Graphene, Gsk
 
 
+def fingerprint(pixbuf):
+    """256 bit difference hash. Re-encoded or resized copies of a picture keep nearly the
+    same bits. Returns None for nearly flat pictures, which cannot be told apart."""
+    small = pixbuf.scale_simple(17, 16, GdkPixbuf.InterpType.BILINEAR)
+    data, stride, channels = small.get_pixels(), small.get_rowstride(), small.get_n_channels()
+    bits = 0
+    for y in range(16):
+        row = [sum(data[y * stride + x * channels:y * stride + x * channels + 3]) for x in range(17)]
+        for x in range(16):
+            bits = bits << 1 | (row[x] - row[x + 1] > 6)  # the margin ignores encoder noise
+    return bits if 8 <= bin(bits).count("1") <= 248 else None
+
+
 class SharpPaintable(GObject.Object, Gdk.Paintable):
     """The full image, resampled to the exact screen pixels it covers.
 

@@ -26,6 +26,11 @@ Not verified: live Danbooru, Gelbooru and GitHub APIs; a real Nyarch desktop; `i
 - Error 422 cause: Danbooru turns `random=true` into a `random:N` term that counts toward the 2 tag limit. The app uses a random `page=b<id>` cursor. Never send `random=true`.
 - Not verified against live servers: cursor search, waifu tag list and `IncludedTags`, nekos.moe tag search, Gelbooru.
 
+## Round 4 (1.2.0)
+- Arrow keys and bookmark browsing in `window.py`. Fingerprint in `imageview.py`, history in `extras.py`, tag cache in `tagcache.py`.
+- Gelbooru without a key reads Safebooru. Do not scrape gelbooru.com to get around its key rule.
+- Not verified against live servers: Safebooru replies and `pid` paging, Danbooru popular tag download.
+
 ## Map
 - `src/tags.py` parsing, query plan, filters. `src/danbooru_api.py` API and corrections.
 - `src/tageditor.py`, `src/bookmarks*.py`, `src/extras.py`, `src/gelbooru.py`, `src/danbooru.py`.
