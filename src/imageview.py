@@ -1,7 +1,26 @@
 import math
+import os
+import tempfile
 import threading
 
 from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Graphene, Gsk
+
+from . import upscale
+
+
+def upscale_image(pixbuf, preset, model):
+    """Return (PNG bytes, pixbuf) at the preset size, or as close as one pass gets."""
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    with tempfile.TemporaryDirectory() as folder:
+        source, result = os.path.join(folder, "in.png"), os.path.join(folder, "out.png")
+        pixbuf.savev(source, "png", ["compression"], ["1"])
+        upscale.run(source, result, width, height, preset, model)
+        bigger = GdkPixbuf.Pixbuf.new_from_file(result)
+    size = upscale.output_size(width, height, preset)
+    if bigger.get_width() > size[0]:
+        bigger = bigger.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR)
+    ok, data = bigger.save_to_bufferv("png", ["compression"], ["3"])
+    return bytes(data), bigger
 
 
 def fingerprint(pixbuf):

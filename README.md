@@ -23,7 +23,9 @@ Left: back, forward, reload, download, bookmark. Right: tags (magnifier) and the
 - **Gelbooru:** its API needs your user ID and API key (gelbooru.com, My Account, Options). Without them the source uses Safebooru: same tag style, safe images only.
 - **Image view:** the app loads the original file and fits it to the window. No scrolling. It resamples again when you resize. Hover to see the resolution.
 - **Fast suggestions:** tags are saved in `~/.cache/catgirldownloader/tags.json`, so suggestions appear at once and work offline.
-- **Speed:** connections stay open, one search serves up to 10 images and the next image preloads. Turn preloading off in Settings to save data.
+- **Speed:** connections stay open and one search serves up to 10 images.
+- **Preloading:** choose 0 to 10 images in Settings. Strict preload (experimental, on by default) drops them when you change source or tags. Off keeps them and only new ones follow. Changing the NSFW mode or upscaling settings always drops them.
+- **Upscaling:** uses Real-ESRGAN on your graphics card (Vulkan). Press Install under Settings, Upscaling (47 MB, official GitHub release by xinntao, checksum verified). The button next to the star (Ctrl+U) upscales to your chosen size, and a second click restores the original. Automatic upscaling enlarges images whose shorter side is below 720p, 1080p, 1440p or 4K, preloads included. One pass enlarges at most 4 times. Animated images are skipped. Upscaled images save as PNG.
 - **History:** the buttons or the Left and Right keys go through the current image and the 5 before it. Right on the newest image loads a new one.
 - **Download:** one click saves to your folder (Settings). Name files by image name, a custom name or random.
 - **Bookmarks:** the star saves a link without downloading (Ctrl+D). List: menu or Ctrl+B. Choose with Up and Down, press Enter, then browse with Left and Right. Esc goes back.

@@ -15,7 +15,11 @@ class UserPreferences:
             "enlarge_small": False,
             "anti_repeat": False,
             "show_stats": False,
-            "preload": True,
+            "preload_count": 1,
+            "strict_preload": True,
+            "auto_upscale": "Off",
+            "upscale_target": "1440p",
+            "upscale_model": "Fast",
             "file_name_mode": "Image name",
             "file_name_custom": "catgirl",
             "gelbooru_user_id": "",
@@ -35,6 +39,8 @@ class UserPreferences:
             f = open(self.file, 'r')
             self.preferences = json.loads(f.read())
             f.close()
+            if "preload_count" not in self.preferences and self.preferences.get("preload") is False:
+                self.preferences["preload_count"] = 0
             if "file_name_mode" not in self.preferences:  # first run of this version
                 self.preferences["auto_save_enabled"] = True
             changed = False

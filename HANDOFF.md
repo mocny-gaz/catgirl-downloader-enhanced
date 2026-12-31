@@ -31,6 +31,11 @@ Not verified: live Danbooru, Gelbooru and GitHub APIs; a real Nyarch desktop; `i
 - Gelbooru without a key reads Safebooru. Do not scrape gelbooru.com to get around its key rule.
 - Not verified against live servers: Safebooru replies and `pid` paging, Danbooru popular tag download.
 
+## Round 5 (1.3.0)
+- `upscale.py` runs the official realesrgan-ncnn-vulkan build (pinned URL and SHA-256), installed from Settings into the data folder. `CATGIRL_UPSCALER` overrides the program path.
+- `preload.py` holds the preload queue (strict and loose rules, tested without GTK).
+- Verified with software Vulkan (llvmpipe). Not verified on a real graphics card. The user's laptop is hybrid Intel and NVIDIA; ncnn picks the discrete GPU by default.
+
 ## Map
 - `src/tags.py` parsing, query plan, filters. `src/danbooru_api.py` API and corrections.
 - `src/tageditor.py`, `src/bookmarks*.py`, `src/extras.py`, `src/gelbooru.py`, `src/danbooru.py`.

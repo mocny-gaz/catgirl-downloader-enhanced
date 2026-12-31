@@ -46,8 +46,9 @@ class CatgirldownloaderApplication(Adw.Application):
         self.create_action('source', lambda *_: self.window.edit_source(self.window.selected_id))
         self.create_action('back', lambda *_: self.window.step(-1), ['<alt>Left'])
         self.create_action('forward', lambda *_: self.window.step(1), ['<alt>Right'])
+        self.create_action('upscale', lambda *_: self.window.on_upscale_clicked(), ['<primary>u'])
         self.create_action('update', lambda *_: open_update_dialog(self.window))
-        self.version = '1.2.0'
+        self.version = '1.3.0'
 
     def on_reload(self, widget, _):
         self.window.async_reloadimage()

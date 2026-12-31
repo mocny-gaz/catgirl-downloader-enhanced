@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- Upscaling with Real-ESRGAN: a button, automatic upscaling and presets.
+- Choose how many images to preload. Preloads are upscaled too.
+- Strict preload switch (experimental).
+
 ## 1.2.0
 - Left and Right arrows browse images and bookmarks.
 - Anti-repeat also catches re-uploaded and resized copies, identical files and post variants.

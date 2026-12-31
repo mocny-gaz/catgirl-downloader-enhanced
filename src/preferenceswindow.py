@@ -1,8 +1,10 @@
+import threading
 import os
 from gi.repository import Gtk, Gio, GLib, Adw
 from .preferences import UserPreferences
 from .types import NSFWOption
 from .extras import NAME_MODES
+from . import upscale
 
 @Gtk.Template(resource_path='/moe/nyarchlinux/catgirldownloader/../data/ui/preferences.ui')
 class PreferencesWindow(Adw.PreferencesWindow):
@@ -63,7 +65,6 @@ class PreferencesWindow(Adw.PreferencesWindow):
         view = Adw.PreferencesGroup(title="Viewing and saving")
         for key, title in (("enlarge_small", "Enlarge small images to fill the window"),
                            ("anti_repeat", "Avoid repeated images"),
-                           ("preload", "Preload the next image"),
                            ("show_stats", "Count images seen")):
             row = Adw.SwitchRow(title=title, active=bool(self.settings.get_preference(key)))
             row.connect("notify::active", self._on_switch, key)
@@ -83,7 +84,85 @@ class PreferencesWindow(Adw.PreferencesWindow):
             row.connect("changed", lambda r, k=key: self.settings.set_preference(k, r.get_text().strip()))
             group.add(row)
         page.add(view)
+        self._add_upscaling(page)
         page.add(gelbooru)
+
+    def _add_upscaling(self, page):
+        upscaling = Adw.PreferencesGroup(title="Upscaling (Real-ESRGAN, runs on your computer)")
+        for key, title, subtitle, choices, default in (
+                ("auto_upscale", "Automatic upscaling",
+                 "Images with a shorter side below this are upscaled to it", ("Off", *upscale.PRESETS), "Off"),
+                ("upscale_target", "Upscale button size", "For the button next to the star",
+                 tuple(upscale.PRESETS), "1440p"),
+                ("upscale_model", "Quality", "Best is much slower", upscale.MODELS, "Fast")):
+            row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new(list(choices)))
+            stored = self.settings.get_preference(key)
+            row.set_selected(choices.index(stored if stored in choices else default))
+            row.connect("notify::selected", self._on_choice, key, choices)
+            upscaling.add(row)
+        self.upscaler_row = Adw.ActionRow(title="Upscaler program")
+        self.install_button = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.install_button.connect("clicked", self._install_upscaler)
+        self.upscaler_row.add_suffix(self.install_button)
+        self._show_upscaler()
+        upscaling.add(self.upscaler_row)
+
+        preloading = Adw.PreferencesGroup(title="Preloading")
+        count = Adw.SpinRow.new_with_range(0, 10, 1)
+        count.set_title("Images to preload")
+        stored = self.settings.get_preference("preload_count")
+        count.set_value(1 if stored is None else stored)
+        count.connect("notify::value", lambda r, _: self._store("preload_count", int(r.get_value())))
+        strict = Adw.SwitchRow(
+            title="Strict preload (experimental)",
+            subtitle="Changing source or tags drops preloaded images. Off keeps them, only new ones follow.",
+            active=self.settings.get_preference("strict_preload") is not False)
+        strict.connect("notify::active", lambda r, _: self._store("strict_preload", r.get_active()))
+        preloading.add(count)
+        preloading.add(strict)
+        page.add(upscaling)
+        page.add(preloading)
+
+    def _store(self, key, value):
+        self.settings.set_preference(key, value)
+        if self.window is not None:
+            self.window._settings_changed()
+
+    def _on_choice(self, row, _, key, choices):
+        value = choices[row.get_selected()]
+        self._store(key, value)
+        if key == "auto_upscale" and value != "Off" and not upscale.binary():
+            self.add_toast(Adw.Toast.new("Press Install below to enable upscaling"))
+
+    def _show_upscaler(self, note=None):
+        installed = bool(upscale.binary())
+        self.upscaler_row.set_subtitle(note or ("Installed" if installed else "Not installed. 47 MB download."))
+        self.install_button.set_label("Reinstall" if installed else "Install")
+        self.install_button.set_sensitive(True)
+
+    def _install_upscaler(self, _button):
+        self.install_button.set_sensitive(False)
+        self.upscaler_row.set_subtitle("Downloading")
+        state = {"shown": -1}
+
+        def progress(fraction):
+            percent = int(fraction * 100)
+            if percent != state["shown"]:
+                state["shown"] = percent
+                GLib.idle_add(lambda: self.upscaler_row.set_subtitle(f"Downloading {percent}%") and False)
+
+        def work():
+            try:
+                upscale.install(progress)
+                note = None
+            except upscale.UpscaleError as error:
+                note = str(error)
+            except Exception as error:
+                print(f"Upscaler install failed: {error}")
+                note = "Download failed. Check your connection and try again."
+            GLib.idle_add(lambda: self._show_upscaler(note) and False)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _on_switch(self, row, _, key):
         self.settings.set_preference(key, row.get_active())
@@ -122,6 +201,8 @@ class PreferencesWindow(Adw.PreferencesWindow):
             return
         value = self._nsfw_options[index]
         self.settings.set_preference("nsfw_mode", value)
+        if self.window is not None:
+            self.window._settings_changed()
 
     def on_auto_reload_seconds_change(self, spin):
         seconds = int(spin.get_value())

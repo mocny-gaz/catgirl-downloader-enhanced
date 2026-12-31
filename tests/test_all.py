@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -19,7 +20,8 @@ from catgirldownloader.bookmarks import Bookmarks  # noqa: E402
 from catgirldownloader.danbooru import DanbooruDownloaderAPI  # noqa: E402
 from catgirldownloader.presets import Presets  # noqa: E402
 from catgirldownloader.danbooru_api import DanbooruClient  # noqa: E402
-from catgirldownloader import gelbooru  # noqa: E402
+from catgirldownloader import gelbooru, upscale  # noqa: E402
+from catgirldownloader.preload import Preloader  # noqa: E402
 from catgirldownloader.tagcache import TagCache  # noqa: E402
 from catgirldownloader.types import NSFWOption  # noqa: E402
 
@@ -93,6 +95,57 @@ class SearchTests(unittest.TestCase):
         second = api.get_image_url()
         self.assertTrue(first and second and first != second, api.error)
         self.assertEqual(api.client.calls, calls)  # served from the batch
+
+
+class PreloadTests(unittest.TestCase):
+    def test_strict_and_loose(self):
+        state = {"tags": "a", "rating": "sfw", "strict": True, "made": 0}
+
+        def produce(source, queued):
+            state["made"] += 1
+            return state["tags"] + str(state["made"])
+
+        loader = Preloader(lambda s: ((s, state["tags"]), state["rating"]), produce,
+                           lambda: 3, lambda: state["strict"])
+
+        def fill():
+            loader.refill("x")
+            deadline = time.time() + 5
+            while len(loader.items) < 3 and time.time() < deadline:
+                time.sleep(0.01)
+            return "".join(item[0] for _, item in loader.items)
+
+        self.assertEqual(fill(), "aaa")
+        state["tags"] = "b"
+        self.assertIsNone(loader.take("x"))  # strict: a changed tag drops all preloads
+        self.assertEqual(fill(), "bbb")
+        state.update(strict=False, tags="c")
+        self.assertEqual(loader.take("x")[0], "b")  # loose: old ones are shown first
+        self.assertEqual(fill(), "bbc")  # and only the new ones follow the tags
+        state["rating"] = "nsfw"
+        self.assertIsNone(loader.take("x"))  # the rating mode always drops preloads
+
+
+class UpscaleTests(unittest.TestCase):
+    def test_sizes(self):
+        self.assertTrue(upscale.needed(600, 900, "720p"))
+        self.assertFalse(upscale.needed(720, 1280, "720p"))
+        self.assertFalse(upscale.needed(10, 10, "Off"))
+        self.assertEqual(upscale.output_size(360, 640, "720p"), (720, 1280))
+
+    def test_command(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        tool = folder / "tool"
+        tool.write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\ncp "$2" "$4"\n')
+        tool.chmod(0o755)
+        self.addCleanup(os.environ.pop, "CATGIRL_UPSCALER", None)
+        os.environ["CATGIRL_UPSCALER"] = str(tool)
+        (folder / "in.png").write_bytes(b"x")
+        upscale.run(str(folder / "in.png"), str(folder / "out.png"), 400, 600, "1080p", "Fast")
+        self.assertIn("-n realesr-animevideov3 -s 3", (folder / "args").read_text())
+        with self.assertRaises(upscale.UpscaleError):
+            upscale.run("in", "out", 1000, 20000, "4K", "Best")
 
 
 class StorageTests(unittest.TestCase):

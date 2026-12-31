@@ -45,6 +45,12 @@
                   </object>
                 </child>
                 <child type="start">
+                  <object class="GtkButton" id="upscale_button">
+                    <property name="icon-name">cg-upscale-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Upscale</property>
+                  </object>
+                </child>
+                <child type="start">
                   <object class="GtkBox">
                     <property name="spacing">8</property>
                     <property name="valign">center</property>
